@@ -1,0 +1,361 @@
+<script setup>
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import {
+  CLASS_DEFS,
+  EQUIPMENT_SLOTS,
+  RUN,
+  STAT_DEFS,
+  STAT_KEYS,
+  deriveCombatStats,
+  effectiveStats,
+} from '../game/config.js';
+import {
+  affixEntries,
+  equipmentItem,
+  fitsEquipmentSlot,
+  rarityColor,
+  rarityName,
+  restrictionText,
+} from './itemView.js';
+
+const props = defineProps({
+  party: { type: Array, default: () => [] },
+  hireOffers: { type: Array, default: () => [] },
+  inventory: { type: Array, default: () => [] },
+  gold: { type: Number, default: 0 },
+  partyCap: { type: Number, default: RUN.START_PARTY },
+  playerLevel: { type: Number, default: 1 },
+});
+
+const emit = defineEmits(['hire', 'dismiss', 'equip', 'unequip']);
+const selectedActorId = ref(null);
+const selectedSlotId = ref('weapon');
+const selectedItemId = ref(null);
+const statGuideOpen = ref(false);
+const statGuideButton = ref(null);
+const statGuideCloseButton = ref(null);
+
+const selectedActor = computed(() => props.party.find((actor) => actor.id === selectedActorId.value) || props.party[0] || null);
+const selectedSlot = computed(() => EQUIPMENT_SLOTS.find((slot) => slot.id === selectedSlotId.value) || EQUIPMENT_SLOTS[0]);
+const partyFull = computed(() => props.party.length >= props.partyCap);
+const slotInventory = computed(() => props.inventory.filter((item) => fitsEquipmentSlot(item, selectedSlotId.value)));
+const selectedItem = computed(() => (
+  slotInventory.value.find((item) => item.id === selectedItemId.value) || slotInventory.value[0] || null
+));
+
+watch(() => props.party.map((actor) => actor.id), (ids) => {
+  if (!ids.includes(selectedActorId.value)) selectedActorId.value = ids[0] || null;
+}, { immediate: true });
+
+function handleStatGuideKeydown(event) {
+  if (!statGuideOpen.value) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    closeStatGuide();
+  } else if (event.key === 'Tab') {
+    event.preventDefault();
+    event.stopPropagation();
+    statGuideCloseButton.value?.focus();
+  }
+}
+
+async function openStatGuide() {
+  if (statGuideOpen.value) return;
+  statGuideOpen.value = true;
+  window.addEventListener('keydown', handleStatGuideKeydown);
+  await nextTick();
+  statGuideCloseButton.value?.focus();
+}
+
+async function closeStatGuide() {
+  if (!statGuideOpen.value) return;
+  statGuideOpen.value = false;
+  window.removeEventListener('keydown', handleStatGuideKeydown);
+  await nextTick();
+  statGuideButton.value?.focus();
+}
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleStatGuideKeydown);
+});
+
+function classDef(actor) {
+  return CLASS_DEFS[actor?.classId] || CLASS_DEFS.leader;
+}
+
+function statsFor(actor) {
+  return effectiveStats(actor);
+}
+
+function combatFor(actor) {
+  return deriveCombatStats(actor);
+}
+
+function selectActor(actor) {
+  selectedActorId.value = actor.id;
+}
+
+function selectSlot(slotId) {
+  selectedSlotId.value = slotId;
+}
+
+function compatibility(item, actor) {
+  if (!actor) return 'Select an adventurer first.';
+  if (!fitsEquipmentSlot(item, selectedSlotId.value)) return `This item does not fit ${selectedSlot.value.label}.`;
+  if (item.classRestriction && item.classRestriction !== 'any' && item.classRestriction !== actor.classId) {
+    return `Requires ${classDef({ classId: item.classRestriction }).name}.`;
+  }
+  if ((item.levelRequirement || 1) > props.playerLevel) return `Requires guild level ${item.levelRequirement}.`;
+  return '';
+}
+
+function equip(item) {
+  const actor = selectedActor.value;
+  if (!actor || compatibility(item, actor)) return;
+  emit('equip', { actorId: actor.id, itemId: item.id, slotId: selectedSlotId.value });
+}
+
+function unequip() {
+  const actor = selectedActor.value;
+  if (!actor || !equipmentItem(actor, selectedSlotId.value)) return;
+  emit('unequip', { actorId: actor.id, slotId: selectedSlotId.value });
+}
+
+function isLeader(actor) {
+  return actor.classId === 'leader' || classDef(actor).role === 'leader';
+}
+
+function companionRole(actor) {
+  return isLeader(actor) ? 'Leader' : classDef(actor).name;
+}
+</script>
+
+<template>
+  <section class="hub-section pixel-panel roster-panel" aria-labelledby="roster-title">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">Oathbound company</p>
+        <h2 id="roster-title">Roster & equipment</h2>
+        <p>Select a companion, choose one of their eight gear slots, and equip matching inventory directly beside it.</p>
+      </div>
+      <span class="tag gold">Party {{ party.length }} / {{ partyCap }}</span>
+    </div>
+
+    <div class="roster-layout">
+      <aside class="companion-selector" aria-label="Choose a companion">
+        <h3 class="workspace-title">Company <span>{{ party.length }} / {{ partyCap }}</span></h3>
+        <div class="companion-list">
+          <button
+            v-for="actor in party"
+            :key="actor.id"
+            class="companion-card"
+            :class="{ selected: selectedActor?.id === actor.id, 'leader-card': isLeader(actor) }"
+            :style="{ '--class-color': classDef(actor).color }"
+            type="button"
+            :aria-pressed="selectedActor?.id === actor.id"
+            :title="`${actor.name} | ${companionRole(actor)} | Level ${actor.level} | ${Math.round(combatFor(actor).maxHp)} HP | ${combatFor(actor).damage} damage`"
+            @click="selectActor(actor)"
+          >
+            <span class="class-portrait" aria-hidden="true">{{ classDef(actor).name.charAt(0) }}</span>
+            <span class="companion-card-copy">
+              <strong>{{ actor.name }}</strong>
+              <small>{{ companionRole(actor) }} | Level {{ actor.level }}</small>
+            </span>
+          </button>
+        </div>
+        <div v-if="!party.length" class="empty-state">No adventurers are currently sworn to the guild.</div>
+      </aside>
+
+      <section v-if="selectedActor" class="companion-workspace" aria-labelledby="selected-companion-title">
+        <div class="selected-companion-header">
+          <div>
+            <h3 id="selected-companion-title">{{ selectedActor.name }}</h3>
+            <p>{{ companionRole(selectedActor) }} | Level {{ selectedActor.level }} | {{ Math.round(combatFor(selectedActor).maxHp) }} HP | {{ combatFor(selectedActor).damage }} damage</p>
+          </div>
+          <div class="selected-companion-actions">
+            <button
+              ref="statGuideButton"
+              class="pixel-button small stat-guide-button"
+              type="button"
+              aria-haspopup="dialog"
+              aria-controls="stat-guide-dialog"
+              :aria-expanded="statGuideOpen"
+              @click="openStatGuide"
+            >
+              Stat guide
+            </button>
+            <button
+              v-if="!isLeader(selectedActor)"
+              class="pixel-button small danger"
+              type="button"
+              @click="emit('dismiss', { actorId: selectedActor.id })"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+
+        <div class="stat-grid selected-stat-grid" :aria-label="`${selectedActor.name} stats`">
+          <div
+            v-for="key in STAT_KEYS"
+            :key="key"
+            class="stat-cell"
+            :title="STAT_DEFS[key].description"
+          >
+            <small>{{ STAT_DEFS[key].label }}</small>
+            <strong>{{ statsFor(selectedActor)[key] }}</strong>
+          </div>
+        </div>
+
+        <p class="skill-line">
+          Auto:
+          <template v-for="(skill, index) in classDef(selectedActor).skills" :key="skill.id">
+            <span :class="selectedActor.level >= skill.unlockLevel ? 'unlocked' : 'locked'">
+              {{ skill.name }} L{{ skill.unlockLevel }}
+            </span><template v-if="index < classDef(selectedActor).skills.length - 1"> | </template>
+          </template>
+        </p>
+
+        <div class="gear-workspace-heading">
+          <h4>Gear slots | {{ selectedSlot.label }} selected</h4>
+          <button
+            class="pixel-button small"
+            type="button"
+            :disabled="!equipmentItem(selectedActor, selectedSlotId)"
+            @click="unequip"
+          >
+            Unequip
+          </button>
+        </div>
+
+        <div class="equipment-grid selected-equipment-grid" :aria-label="`${selectedActor.name} equipment`">
+          <button
+            v-for="slot in EQUIPMENT_SLOTS"
+            :key="slot.id"
+            class="equipment-slot"
+            :class="{ empty: !equipmentItem(selectedActor, slot.id), active: selectedSlotId === slot.id }"
+            type="button"
+            :aria-pressed="selectedSlotId === slot.id"
+            :title="equipmentItem(selectedActor, slot.id)?.name || `Empty ${slot.label} slot`"
+            @click="selectSlot(slot.id)"
+          >
+            <span class="slot-label">{{ slot.label }}</span>
+            <span class="slot-item-name" :style="{ color: equipmentItem(selectedActor, slot.id) ? rarityColor(equipmentItem(selectedActor, slot.id)) : undefined }">
+              {{ equipmentItem(selectedActor, slot.id)?.name || '- Empty -' }}
+            </span>
+            <span class="slot-item-meta">
+              {{ equipmentItem(selectedActor, slot.id) ? rarityName(equipmentItem(selectedActor, slot.id)) : slot.accepts }}
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <aside class="inventory-workspace" aria-labelledby="inventory-title">
+        <div class="inventory-workspace-header">
+          <h3 id="inventory-title" class="workspace-title">Shared inventory <span>{{ inventory.length }} / {{ RUN.INVENTORY_LIMIT }}</span></h3>
+          <p>{{ selectedSlot.label }} items | {{ slotInventory.length }} shown</p>
+        </div>
+        <template v-if="slotInventory.length">
+          <div class="inventory-list roster-inventory-list" :aria-label="`${selectedSlot.label} inventory items`">
+            <button
+              v-for="item in slotInventory"
+              :key="item.id"
+              class="inventory-item roster-inventory-item"
+              :class="{ selected: selectedItem?.id === item.id, incompatible: Boolean(compatibility(item, selectedActor)) }"
+              :style="{ '--rarity-color': rarityColor(item) }"
+              type="button"
+              :aria-pressed="selectedItem?.id === item.id"
+              :title="`${item.name} | ${rarityName(item)}`"
+              @click="selectedItemId = item.id"
+            >
+              <strong :style="{ color: rarityColor(item) }">{{ item.name }}</strong>
+            </button>
+          </div>
+          <div v-if="selectedItem" class="inventory-detail">
+            <div class="inventory-detail-copy">
+              <strong :style="{ color: rarityColor(selectedItem) }">{{ selectedItem.name }}</strong>
+              <small>{{ rarityName(selectedItem) }} | {{ restrictionText(selectedItem) }}</small>
+              <small>{{ affixEntries(selectedItem).map((affix) => `${affix.label} ${affix.value}`).join(' | ') }}</small>
+              <small v-if="compatibility(selectedItem, selectedActor)" class="danger-text">{{ compatibility(selectedItem, selectedActor) }}</small>
+            </div>
+            <button
+              class="pixel-button small primary inventory-equip-button"
+              type="button"
+              :disabled="Boolean(compatibility(selectedItem, selectedActor))"
+              @click="equip(selectedItem)"
+            >
+              {{ equipmentItem(selectedActor, selectedSlotId) ? 'Replace' : 'Equip' }}
+            </button>
+          </div>
+        </template>
+        <div v-else class="empty-state">No {{ selectedSlot.label.toLowerCase() }} items in inventory. Choose another gear slot or visit the merchant.</div>
+        <p class="inventory-help">Select a gear slot to filter this list. Unequip an item to move it to another companion.</p>
+      </aside>
+    </div>
+
+    <section class="hire-workspace" aria-labelledby="hire-title">
+      <div class="hire-workspace-heading">
+        <h3 id="hire-title" class="workspace-title">Hire offers <span>{{ hireOffers.length }}</span></h3>
+        <span v-if="partyFull" class="hire-warning">Party cap reached. Dismiss a companion or gain a guild level before hiring.</span>
+        <span v-else class="muted">New companions join with their own stats and eight empty gear slots.</span>
+      </div>
+      <div v-if="hireOffers.length" class="hire-list">
+        <article v-for="offer in hireOffers" :key="offer.id" class="hire-card">
+          <div>
+            <h4>{{ offer.name }}</h4>
+            <p>Level {{ offer.level }} {{ classDef(offer).name }}</p>
+            <p>{{ STAT_KEYS.map((key) => `${key.slice(0, 3).toUpperCase()} ${offer.stats?.[key] ?? 0}`).join(' | ') }}</p>
+          </div>
+          <div class="hire-buy">
+            <strong>{{ offer.price }} gold</strong>
+            <button
+              class="pixel-button small primary"
+              type="button"
+              :disabled="partyFull || gold < offer.price"
+              @click="emit('hire', { offerId: offer.id })"
+            >
+              Hire
+            </button>
+          </div>
+        </article>
+      </div>
+      <div v-else class="empty-state">No hire offers are posted in this hub.</div>
+    </section>
+  </section>
+
+  <Teleport to="body">
+    <div v-if="statGuideOpen" class="stat-guide-backdrop" @click.self="closeStatGuide">
+      <section
+        id="stat-guide-dialog"
+        class="stat-guide-dialog pixel-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="stat-guide-title"
+        aria-describedby="stat-guide-note"
+      >
+        <div class="stat-guide-header">
+          <h2 id="stat-guide-title">Stat guide</h2>
+          <button
+            ref="statGuideCloseButton"
+            class="pixel-button small stat-guide-close"
+            type="button"
+            aria-label="Close stat guide"
+            @click="closeStatGuide"
+          >
+            Close
+          </button>
+        </div>
+        <p id="stat-guide-note" class="stat-guide-note">
+          Bonuses below are per point above 1. Class bases, character level, and equipment affixes also affect final combat values.
+        </p>
+        <ul class="stat-guide-list">
+          <li v-for="key in STAT_KEYS" :key="key" class="stat-guide-entry">
+            <strong>{{ STAT_DEFS[key].label }}</strong>
+            <p>{{ STAT_DEFS[key].description }}</p>
+          </li>
+        </ul>
+      </section>
+    </div>
+  </Teleport>
+</template>

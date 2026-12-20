@@ -1,0 +1,350 @@
+export const WORLD = Object.freeze({ WIDTH: 480, HEIGHT: 270, TILE: 16 });
+
+export const RUN = Object.freeze({
+  START_GOLD: 60,
+  GOLD_REWARD_MULTIPLIER: 1.1,
+  START_PARTY: 2,
+  MAX_PARTY: 5,
+  INVENTORY_LIMIT: 12,
+  HIRE_OFFERS: 3,
+  SHOP_OFFERS: 4,
+  MIN_QUESTS: 5,
+  MAX_QUESTS: 8,
+  REROLL_BASE: 10,
+  REROLL_STEP: 10,
+  DOJO_COST_MULTIPLIER: 60,
+  MAX_CHARACTER_LEVEL: 5,
+});
+
+export const PLAYER_LEVEL_THRESHOLDS = Object.freeze([0, 25, 60, 110, 175, 255, 350]);
+export const CHARACTER_LEVEL_THRESHOLDS = Object.freeze([0, 20, 50, 90, 140]);
+export const FAME_THRESHOLDS = Object.freeze([0, 15, 35, 60]);
+export const STAT_KEYS = Object.freeze(['might', 'agility', 'spirit', 'intellect']);
+export const STAT_DEFS = Object.freeze({
+  might: Object.freeze({
+    label: 'Might',
+    damagePerPoint: 2,
+    description: '+2 damage per point above 1.',
+  }),
+  agility: Object.freeze({
+    label: 'Agility',
+    speedPerPoint: 4,
+    attackSpeedPerPoint: 0.06,
+    description: '+4 movement speed and +6% attack speed per point above 1.',
+  }),
+  spirit: Object.freeze({
+    label: 'Spirit',
+    maxHpPerPoint: 8,
+    healingPerPoint: 2,
+    description: '+8 max HP and +2 healing power per point above 1.',
+  }),
+  intellect: Object.freeze({
+    label: 'Intellect',
+    skillPowerPerPoint: 0.12,
+    healingPerPoint: 1,
+    description: '+12% skill power and +1 healing power per point above 1.',
+  }),
+});
+
+export const EQUIPMENT_SLOTS = Object.freeze([
+  { id: 'weapon', label: 'Weapon', accepts: 'weapon' },
+  { id: 'boots', label: 'Boots', accepts: 'boots' },
+  { id: 'chest', label: 'Chest', accepts: 'chest' },
+  { id: 'gauntlets', label: 'Gauntlets', accepts: 'gauntlets' },
+  { id: 'helmet', label: 'Helmet', accepts: 'helmet' },
+  { id: 'necklace', label: 'Necklace', accepts: 'necklace' },
+  { id: 'ring1', label: 'Ring I', accepts: 'ring' },
+  { id: 'ring2', label: 'Ring II', accepts: 'ring' },
+]);
+
+export const ITEM_SLOT_TYPES = Object.freeze(['weapon', 'boots', 'chest', 'gauntlets', 'helmet', 'necklace', 'ring']);
+
+export const RARITY_DEFS = Object.freeze({
+  common: { name: 'Common', multiplier: 1, color: '#b8c4cc' },
+  uncommon: { name: 'Uncommon', multiplier: 1.35, color: '#78d69b' },
+  rare: { name: 'Rare', multiplier: 1.8, color: '#75b9ff' },
+  epic: { name: 'Epic', multiplier: 2.5, color: '#d99aff' },
+});
+
+export const CLASS_DEFS = Object.freeze({
+  leader: {
+    id: 'leader', name: 'Oathleader', role: 'leader', color: '#f6c85f', accent: '#fff0b3',
+    description: 'A balanced leader who fights automatically and rallies the guild.',
+    baseStats: { might: 3, agility: 3, spirit: 3, intellect: 3 },
+    base: { hp: 130, damage: 14, speed: 78, range: 38, interval: 0.72, projectile: false, heal: 0 },
+    skills: [
+      { id: 'ember_slash', name: 'Ember Slash', unlockLevel: 1, cooldown: 5, kind: 'aoe', power: 1.1, radius: 38 },
+      { id: 'rally', name: 'Rally', unlockLevel: 3, cooldown: 12, kind: 'healAll', power: 0.35, threshold: 0.65 },
+    ],
+  },
+  vanguard: {
+    id: 'vanguard', name: 'Vanguard', role: 'tank', color: '#7aa7d9', accent: '#d7e6ff',
+    description: 'A durable front-line fighter who protects nearby allies.',
+    baseStats: { might: 4, agility: 2, spirit: 4, intellect: 1 },
+    base: { hp: 170, damage: 11, speed: 62, range: 42, interval: 0.95, projectile: false, heal: 0 },
+    skills: [
+      { id: 'shield_bash', name: 'Shield Bash', unlockLevel: 1, cooldown: 4, kind: 'aoe', power: 1.25, radius: 30 },
+      { id: 'guardian', name: 'Guardian', unlockLevel: 3, cooldown: 10, kind: 'guard', power: 0.35, threshold: 0.6 },
+    ],
+  },
+  mender: {
+    id: 'mender', name: 'Mender', role: 'healer', color: '#78d69b', accent: '#d8ffe5',
+    description: 'A support adventurer who restores wounded companions automatically.',
+    baseStats: { might: 1, agility: 3, spirit: 5, intellect: 3 },
+    base: { hp: 95, damage: 5, speed: 68, range: 105, interval: 1.35, projectile: true, heal: 12 },
+    skills: [
+      { id: 'mend', name: 'Mend', unlockLevel: 1, cooldown: 3, kind: 'heal', power: 1.2 },
+      { id: 'sanctuary', name: 'Sanctuary', unlockLevel: 3, cooldown: 12, kind: 'healAll', power: 0.5, threshold: 0.55 },
+    ],
+  },
+  arcanist: {
+    id: 'arcanist', name: 'Arcanist', role: 'caster', color: '#c48be8', accent: '#f0d4ff',
+    description: 'A ranged spellcaster with area damage and a powerful staff affinity.',
+    baseStats: { might: 2, agility: 2, spirit: 2, intellect: 5 },
+    base: { hp: 85, damage: 11, speed: 62, range: 125, interval: 1.45, projectile: true, heal: 0 },
+    skills: [
+      { id: 'ember_bolt', name: 'Ember Bolt', unlockLevel: 1, cooldown: 1.8, kind: 'projectile', power: 1.35 },
+      { id: 'flame_nova', name: 'Flame Nova', unlockLevel: 3, cooldown: 7, kind: 'aoe', power: 1.5, radius: 48 },
+    ],
+  },
+  ranger: {
+    id: 'ranger', name: 'Ranger', role: 'ranged', color: '#d4e157', accent: '#f3ffb0',
+    description: 'A mobile marksman who weakens priority targets for the party.',
+    baseStats: { might: 3, agility: 5, spirit: 2, intellect: 2 },
+    base: { hp: 100, damage: 10, speed: 78, range: 135, interval: 0.9, projectile: true, heal: 0 },
+    skills: [
+      { id: 'quick_shot', name: 'Quick Shot', unlockLevel: 1, cooldown: 1.1, kind: 'projectile', power: 1.1 },
+      { id: 'hunters_mark', name: "Hunter's Mark", unlockLevel: 3, cooldown: 8, kind: 'mark', power: 1.35 },
+    ],
+  },
+  rogue: {
+    id: 'rogue', name: 'Rogue', role: 'melee', color: '#e58b6f', accent: '#ffd0b5',
+    description: 'A fast melee adventurer who punishes isolated enemies and escapes danger.',
+    baseStats: { might: 4, agility: 5, spirit: 1, intellect: 2 },
+    base: { hp: 105, damage: 15, speed: 88, range: 30, interval: 0.65, projectile: true, projectileKind: 'dagger', heal: 0 },
+    skills: [
+      { id: 'backstab', name: 'Backstab', unlockLevel: 1, cooldown: 2.5, kind: 'aoe', power: 1.5, radius: 25 },
+      { id: 'smoke_step', name: 'Smoke Step', unlockLevel: 3, cooldown: 8, kind: 'dash', power: 1 },
+    ],
+  },
+});
+
+export const COMPANION_CLASS_IDS = Object.freeze(['vanguard', 'mender', 'arcanist', 'ranger', 'rogue']);
+
+export const STORY_DEFS = Object.freeze({
+  dragon: { id: 'dragon', name: "The Dragon's Shadow", antagonist: 'Ashwing the Dragon', bossKind: 'dragon', color: '#e56b5d' },
+  necromancer: { id: 'necromancer', name: 'The Hollow Crown', antagonist: 'The Hollow Necromancer', bossKind: 'necromancer', color: '#9b8bd9' },
+  cult: { id: 'cult', name: 'The Ember Cult', antagonist: 'The Cult Hierophant', bossKind: 'cultist', color: '#e58b6f' },
+});
+
+export const QUEST_TYPE_DEFS = Object.freeze({
+  clear: { id: 'clear', name: 'Clear', description: 'Defeat the enemy warband.', target: 15 },
+  collect: { id: 'collect', name: 'Recover', description: 'Recover the scattered relics.', target: 5 },
+  survive: { id: 'survive', name: 'Survive', description: 'Hold out until the guild escapes.', duration: 25 },
+  boss: { id: 'boss', name: 'Final boss', description: 'Defeat the antagonist shaping this run.', target: 1 },
+});
+
+// Data-only scene selection content. Weights are provisional pending playtest;
+// visual definitions intentionally live outside the simulation modules.
+export const SCENE_DEFS = Object.freeze({
+  sewer: Object.freeze({
+    id: 'sewer',
+    types: Object.freeze(['collect', 'survive']),
+    tiers: Object.freeze([1, 2]),
+    baseWeight: 4,
+    questTagWeights: Object.freeze({ dragon: 1, necromancer: 5, cult: 3 }),
+    activeStoryWeights: Object.freeze({ dragon: 1, necromancer: 5, cult: 3 }),
+  }),
+  cave: Object.freeze({
+    id: 'cave',
+    types: Object.freeze(['clear', 'collect']),
+    tiers: Object.freeze([1, 2, 3]),
+    baseWeight: 4,
+    questTagWeights: Object.freeze({ dragon: 5, necromancer: 4, cult: 2 }),
+    activeStoryWeights: Object.freeze({ dragon: 5, necromancer: 4, cult: 2 }),
+  }),
+  hallway: Object.freeze({
+    id: 'hallway',
+    types: Object.freeze(['clear', 'collect', 'survive']),
+    tiers: Object.freeze([1, 2, 3]),
+    baseWeight: 3,
+    questTagWeights: Object.freeze({ dragon: 1, necromancer: 1, cult: 1 }),
+    activeStoryWeights: Object.freeze({ dragon: 1, necromancer: 1, cult: 1 }),
+  }),
+  'castle-hallway': Object.freeze({
+    id: 'castle-hallway',
+    types: Object.freeze(['clear', 'survive']),
+    tiers: Object.freeze([2, 3]),
+    baseWeight: 3,
+    questTagWeights: Object.freeze({ dragon: 4, necromancer: 2, cult: 4 }),
+    activeStoryWeights: Object.freeze({ dragon: 4, necromancer: 2, cult: 4 }),
+  }),
+  'dragon-den': Object.freeze({
+    id: 'dragon-den',
+    types: Object.freeze(['clear', 'collect', 'boss']),
+    tiers: Object.freeze([3]),
+    baseWeight: 1,
+    questTagWeights: Object.freeze({ dragon: 8, necromancer: 1, cult: 1 }),
+    activeStoryWeights: Object.freeze({ dragon: 8, necromancer: 1, cult: 1 }),
+  }),
+  'necromancer-main-room': Object.freeze({
+    id: 'necromancer-main-room',
+    types: Object.freeze(['collect', 'survive', 'boss']),
+    tiers: Object.freeze([3]),
+    baseWeight: 1,
+    questTagWeights: Object.freeze({ dragon: 1, necromancer: 8, cult: 1 }),
+    activeStoryWeights: Object.freeze({ dragon: 1, necromancer: 8, cult: 1 }),
+  }),
+  'cultist-ritual-room': Object.freeze({
+    id: 'cultist-ritual-room',
+    types: Object.freeze(['clear', 'survive', 'boss']),
+    tiers: Object.freeze([3]),
+    baseWeight: 1,
+    questTagWeights: Object.freeze({ dragon: 1, necromancer: 1, cult: 8 }),
+    activeStoryWeights: Object.freeze({ dragon: 1, necromancer: 1, cult: 8 }),
+  }),
+  forest: Object.freeze({
+    id: 'forest',
+    types: Object.freeze(['clear', 'collect', 'survive']),
+    tiers: Object.freeze([1, 2]),
+    baseWeight: 5,
+    questTagWeights: Object.freeze({ dragon: 3, necromancer: 2, cult: 3 }),
+    activeStoryWeights: Object.freeze({ dragon: 2, necromancer: 1, cult: 2 }),
+  }),
+  graveyard: Object.freeze({
+    id: 'graveyard',
+    types: Object.freeze(['collect', 'survive']),
+    tiers: Object.freeze([1, 2, 3]),
+    baseWeight: 3,
+    questTagWeights: Object.freeze({ dragon: 2, necromancer: 6, cult: 4 }),
+    activeStoryWeights: Object.freeze({ dragon: 1, necromancer: 6, cult: 4 }),
+  }),
+  'arcane-library': Object.freeze({
+    id: 'arcane-library',
+    types: Object.freeze(['clear', 'collect', 'survive']),
+    tiers: Object.freeze([2, 3]),
+    baseWeight: 3,
+    questTagWeights: Object.freeze({ dragon: 2, necromancer: 4, cult: 3 }),
+    activeStoryWeights: Object.freeze({ dragon: 4, necromancer: 2, cult: 5 }),
+  }),
+  'sunlit-ruins': Object.freeze({
+    id: 'sunlit-ruins',
+    types: Object.freeze(['clear', 'collect']),
+    tiers: Object.freeze([1, 2, 3]),
+    baseWeight: 4,
+    questTagWeights: Object.freeze({ dragon: 4, necromancer: 2, cult: 3 }),
+    activeStoryWeights: Object.freeze({ dragon: 3, necromancer: 1, cult: 4 }),
+  }),
+  'mushroom-grotto': Object.freeze({
+    id: 'mushroom-grotto',
+    types: Object.freeze(['clear', 'collect', 'survive']),
+    tiers: Object.freeze([1, 2]),
+    baseWeight: 2,
+    questTagWeights: Object.freeze({ dragon: 2, necromancer: 3, cult: 5 }),
+    activeStoryWeights: Object.freeze({ dragon: 1, necromancer: 4, cult: 2 }),
+  }),
+});
+
+export const BOSS_SCENE_IDS = Object.freeze({
+  dragon: 'dragon-den',
+  necromancer: 'necromancer-main-room',
+  cult: 'cultist-ritual-room',
+});
+
+export const DIFFICULTY_NAMES = Object.freeze(['', 'Recruit', 'Veteran', 'Elite']);
+
+export const PALETTE = Object.freeze({
+  ink: '#10131f', deep: '#171b2d', panel: '#20263b', panelLight: '#2d3550',
+  text: '#f4e8c1', muted: '#a7a9b8', gold: '#f6c85f', ember: '#e56b5d',
+  grass: '#315b4d', grassLight: '#47765a', stone: '#3c4658', stoneLight: '#596579',
+  water: '#275b78', danger: '#e56b5d', heal: '#78d69b', magic: '#c48be8',
+});
+
+export function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+export function partyCapForLevel(level) {
+  const safeLevel = Math.max(1, Math.floor(Number(level) || 1));
+  return Math.min(RUN.MAX_PARTY, RUN.START_PARTY + Math.floor((safeLevel - 1) / 2));
+}
+
+export function playerLevelForXp(xp) {
+  const value = Math.max(0, Number(xp) || 0);
+  let level = 1;
+  for (let index = 1; index < PLAYER_LEVEL_THRESHOLDS.length; index += 1) {
+    if (value >= PLAYER_LEVEL_THRESHOLDS[index]) level = index + 1;
+  }
+  return level;
+}
+
+export function characterLevelForXp(xp) {
+  const value = Math.max(0, Number(xp) || 0);
+  let level = 1;
+  for (let index = 1; index < CHARACTER_LEVEL_THRESHOLDS.length; index += 1) {
+    if (value >= CHARACTER_LEVEL_THRESHOLDS[index]) level = index + 1;
+  }
+  return Math.min(RUN.MAX_CHARACTER_LEVEL, level);
+}
+
+export function fameTierFor(fame) {
+  const value = Math.max(0, Number(fame) || 0);
+  let tier = 1;
+  for (let index = 1; index < FAME_THRESHOLDS.length; index += 1) {
+    if (value >= FAME_THRESHOLDS[index]) tier = index + 1;
+  }
+  return tier;
+}
+
+export function dojoCost(level) {
+  return RUN.DOJO_COST_MULTIPLIER * Math.max(1, Math.floor(Number(level) || 1));
+}
+
+export function rerollCost(previousRerolls) {
+  return RUN.REROLL_BASE + RUN.REROLL_STEP * Math.max(0, Math.floor(Number(previousRerolls) || 0));
+}
+
+export function playerQuestXp(difficulty = 1, finalBoss = false) {
+  return finalBoss ? 50 : 15 + Math.max(1, difficulty) * 5;
+}
+
+export function characterQuestXp(difficulty = 1, finalBoss = false) {
+  return finalBoss ? 40 : 10 + Math.max(1, difficulty) * 5;
+}
+
+export function createEmptyEquipment() {
+  return Object.fromEntries(EQUIPMENT_SLOTS.map((slot) => [slot.id, null]));
+}
+
+export function equipmentBonus(actor, key) {
+  const items = Object.values(actor && actor.equipment ? actor.equipment : {});
+  return items.reduce((total, item) => total + (item && item.affixes && Number(item.affixes[key]) ? Number(item.affixes[key]) : 0), 0);
+}
+
+export function effectiveStats(actor) {
+  const definition = CLASS_DEFS[actor && actor.classId] || CLASS_DEFS.leader;
+  const base = actor && actor.stats ? actor.stats : definition.baseStats;
+  const result = Object.fromEntries(STAT_KEYS.map((key) => [key, Number(base[key]) || 1]));
+  for (const key of STAT_KEYS) result[key] = clamp(result[key] + equipmentBonus(actor, key), 1, 10);
+  return result;
+}
+
+export function deriveCombatStats(actor) {
+  const definition = CLASS_DEFS[actor && actor.classId] || CLASS_DEFS.leader;
+  const base = definition.base;
+  const stats = effectiveStats(actor);
+  const level = Math.max(1, Number(actor && actor.level) || 1);
+  const bonus = (key) => equipmentBonus(actor, key);
+  return {
+    maxHp: Math.round(base.hp + (stats.spirit - 1) * STAT_DEFS.spirit.maxHpPerPoint + (level - 1) * 12 + bonus('maxHp')),
+    damage: Math.round((base.damage + (stats.might - 1) * STAT_DEFS.might.damagePerPoint + (level - 1) * 1.5 + bonus('damage')) * 10) / 10,
+    speed: Math.round(base.speed + (stats.agility - 1) * STAT_DEFS.agility.speedPerPoint + bonus('speed')),
+    attackInterval: Math.max(0.25, base.interval / (1 + (stats.agility - 1) * STAT_DEFS.agility.attackSpeedPerPoint + bonus('haste'))),
+    range: base.range + bonus('range'),
+    healPower: Math.round((base.heal || 0) + (stats.spirit - 1) * STAT_DEFS.spirit.healingPerPoint + (stats.intellect - 1) * STAT_DEFS.intellect.healingPerPoint + (level - 1) + bonus('heal')),
+    skillPower: Math.round((1 + (stats.intellect - 1) * STAT_DEFS.intellect.skillPowerPerPoint + (level - 1) * 0.06 + bonus('skillPower')) * 100) / 100,
+    armor: bonus('armor'),
+    crit: clamp(bonus('crit'), 0, 0.5),
+    stats,
+  };
+}
