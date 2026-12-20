@@ -144,6 +144,25 @@ export const QUEST_TYPE_DEFS = Object.freeze({
   boss: { id: 'boss', name: 'Final boss', description: 'Defeat the antagonist shaping this run.', target: 1 },
 });
 
+// Normal quest objectives scale by tier; final boss requirements stay in QUEST_TYPE_DEFS.
+export const QUEST_REQUIREMENTS_BY_DIFFICULTY = Object.freeze({
+  1: Object.freeze({
+    clear: Object.freeze({ target: 10 }),
+    collect: Object.freeze({ target: 3 }),
+    survive: Object.freeze({ duration: 15 }),
+  }),
+  2: Object.freeze({
+    clear: Object.freeze({ target: 15 }),
+    collect: Object.freeze({ target: 5 }),
+    survive: Object.freeze({ duration: 25 }),
+  }),
+  3: Object.freeze({
+    clear: Object.freeze({ target: 25 }),
+    collect: Object.freeze({ target: 8 }),
+    survive: Object.freeze({ duration: 40 }),
+  }),
+});
+
 // Data-only scene selection content. Weights are provisional pending playtest;
 // visual definitions intentionally live outside the simulation modules.
 export const SCENE_DEFS = Object.freeze({

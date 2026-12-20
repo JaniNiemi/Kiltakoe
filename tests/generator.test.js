@@ -6,7 +6,6 @@ import {
   COMPANION_CLASS_IDS,
   EQUIPMENT_SLOTS,
   ITEM_SLOT_TYPES,
-  QUEST_TYPE_DEFS,
   RARITY_DEFS,
   RUN,
   STORY_DEFS,
@@ -105,14 +104,31 @@ test('generated items use instance data and the forced staff uses the weapon slo
   assert.ok(staff.affixes.damage > 0);
 });
 
-test('clear quest generation inherits the fifteen-kill target and objective text', () => {
-  const quest = generateQuest(generationState(31), { type: 'clear', difficulty: 1, index: 0, story: 'dragon' });
-  assert.equal(QUEST_TYPE_DEFS.clear.target, 15);
-  assert.equal(quest.target, 15);
-  assert.match(quest.description, /Target: 15\./);
-  assert.equal(QUEST_TYPE_DEFS.collect.target, 5);
-  assert.equal(QUEST_TYPE_DEFS.survive.duration, 25);
-  assert.equal(QUEST_TYPE_DEFS.boss.target, 1);
+test('quest requirements and objective text scale with difficulty', () => {
+  const expected = {
+    1: { clear: 10, collect: 3, survive: 15 },
+    2: { clear: 15, collect: 5, survive: 25 },
+    3: { clear: 25, collect: 8, survive: 40 },
+  };
+  for (const difficulty of [1, 2, 3]) {
+    for (const type of ['clear', 'collect', 'survive']) {
+      const quest = generateQuest(generationState(31), { type, difficulty, index: 0, story: 'dragon' });
+      const requirement = expected[difficulty][type];
+      if (type === 'survive') {
+        assert.equal(quest.duration, requirement);
+        assert.equal(quest.target, 0);
+        assert.ok(quest.description.includes(`Duration: ${requirement} seconds.`));
+      } else {
+        assert.equal(quest.target, requirement);
+        assert.equal(quest.duration, 0);
+        assert.ok(quest.description.includes(`Target: ${requirement}.`));
+      }
+    }
+  }
+
+  const boss = generateQuest(generationState(99), { finalBoss: true, difficulty: 3, index: 5, story: 'necromancer' });
+  assert.equal(boss.target, 1);
+  assert.equal(boss.duration, 0);
 });
 
 test('quest boards contain two or three valid generated quests with exact offer rewards', () => {

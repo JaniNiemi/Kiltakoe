@@ -6,6 +6,7 @@ import {
   FAME_THRESHOLDS,
   PLAYER_LEVEL_THRESHOLDS,
   ITEM_SLOT_TYPES,
+  QUEST_REQUIREMENTS_BY_DIFFICULTY,
   QUEST_TYPE_DEFS,
   RARITY_DEFS,
   RUN,
@@ -549,8 +550,9 @@ export function generateQuest(state, options = {}) {
   const index = questIndex(state, opts);
   const story = questStory(state.rng, opts);
   const typeDef = QUEST_TYPE_DEFS[type];
-  const target = numberOr(typeDef.target, 0);
-  const duration = numberOr(typeDef.duration, 0);
+  const requirement = QUEST_REQUIREMENTS_BY_DIFFICULTY[difficulty]?.[type] || {};
+  const target = numberOr(requirement.target, numberOr(typeDef.target, 0));
+  const duration = numberOr(requirement.duration, numberOr(typeDef.duration, 0));
   const text = questText(type, story, difficulty, finalBoss, target, duration);
 
   return {

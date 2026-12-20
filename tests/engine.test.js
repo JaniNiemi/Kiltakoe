@@ -178,8 +178,8 @@ test('equipment requirements use guild level rather than character level', () =>
 test('quest completion pays exact offer rewards once and shapes story after the first two quests', () => {
   const state = makeRun(252627);
   const first = withExactReward(generateQuest(state, { type: 'clear', index: 0, difficulty: 1, story: 'dragon' }), -4, 1);
-  assert.equal(first.target, 15);
-  assert.match(first.description, /Target: 15\./);
+  assert.equal(first.target, 10);
+  assert.match(first.description, /Target: 10\./);
   state.questBoard = [first];
   let goldBefore = state.gold;
   let fameBefore = state.fame;
@@ -188,7 +188,7 @@ test('quest completion pays exact offer rewards once and shapes story after the 
   state.combat.enemies = [];
   tick(state, 1 / 60, new Set());
   assert.equal(state.phase, 'result');
-  assert.equal(state.combat.objectiveProgress, 15);
+  assert.equal(state.combat.objectiveProgress, first.target);
   assert.equal(state.questIndex, 1);
   assert.equal(state.storyWeights.dragon, 1);
   assert.equal(typeof state.lastReward.playerLevel, 'number');

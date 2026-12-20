@@ -8,6 +8,7 @@ import {
   FAME_THRESHOLDS,
   PLAYER_LEVEL_THRESHOLDS,
   BOSS_SCENE_IDS,
+  QUEST_REQUIREMENTS_BY_DIFFICULTY,
   QUEST_TYPE_DEFS,
   RUN,
   SCENE_DEFS,
@@ -46,12 +47,29 @@ test('fame tiers and economy helpers use the approved values', () => {
   assert.equal(rerollCost(3), 40);
 });
 
-test('quest targets and the public stat guide use the requested data', () => {
+test('quest requirement tables and the public stat guide use the requested data', () => {
   assert.equal(RUN.GOLD_REWARD_MULTIPLIER, 1.1);
   assert.equal(QUEST_TYPE_DEFS.clear.target, 15);
   assert.equal(QUEST_TYPE_DEFS.collect.target, 5);
   assert.equal(QUEST_TYPE_DEFS.survive.duration, 25);
   assert.equal(QUEST_TYPE_DEFS.boss.target, 1);
+  assert.deepEqual(QUEST_REQUIREMENTS_BY_DIFFICULTY, {
+    1: {
+      clear: { target: 10 },
+      collect: { target: 3 },
+      survive: { duration: 15 },
+    },
+    2: {
+      clear: { target: 15 },
+      collect: { target: 5 },
+      survive: { duration: 25 },
+    },
+    3: {
+      clear: { target: 25 },
+      collect: { target: 8 },
+      survive: { duration: 40 },
+    },
+  });
   assert.deepEqual(STAT_KEYS, ['might', 'agility', 'spirit', 'intellect']);
   assert.deepEqual(Object.keys(STAT_DEFS), STAT_KEYS);
   assert.deepEqual(STAT_DEFS, {
