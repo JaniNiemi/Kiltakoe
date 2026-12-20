@@ -1,9 +1,33 @@
 # Kiltakoe · The Ember Oath
-Open index.html or run node serve.cjs from this directory and visit http://127.0.0.1:18463/ in the browser. No dependencies, login or online service required.
 
-Pick a contract, sign one recruit at the Inn and break camp. Visit Merchant to buy items. Click a compatible item in Backpack to equip it. The rare INT Staff of Embers can wait for a wizard.
+Kiltakoe is a pixel-art adventurer-guild game built with Vue 3, Vite, and JavaScript modules. Lead a party through generated quests, build a roster, equip adventurers, train at the dojo, and shape a run's storyline.
 
-Move with WASD or arrows. Sword strikes automatically. Space dashes, E casts nova, P pauses. R starts over after the ending.
+## Run the Vue app
 
-Run node run-check.cjs for the scripted simulation. Initial seed 0x51f15e. Run node hud-test.cjs to verify the live relic and boss counters.
+```sh
+npm install
+npm run dev
+```
 
+Open the local URL printed by Vite. Create a production bundle with `npm run build` and preview it with `npm run preview`.
+
+## Verify
+
+```sh
+npm test
+npm run build
+```
+
+The Node tests cover the deterministic simulation, generation, and pixel renderer. The production build checks the Vue application and its imports. Browser smoke testing and layout measurements are run directly in the main agent session.
+
+## Play
+
+Between quests, use the guild tabs to hire or dismiss adventurers, buy generated gear, reroll offers, and train at the dojo. Select a quest card, then press the framed Start Quest button in the center of the navigation bar; it stays disabled with an explanation until a quest is selected. Quest cards share the same top edge even when their content heights differ. Every offer shows one exact Gold value and one exact Fame value, never a range, and completion pays those stored values once. Clear quests currently require 15 kills as initial playtest tuning. Guild screens fit the desktop viewport without page scrolling. Gold pays for purchases and training; fame unlocks higher tiers. A run resets only when the whole party falls.
+
+In Roster, select a companion, one of their eight gear slots, and an inventory item. The item detail and Equip/Replace control appear beside the compact inventory grid, and your companion and slot selection persist while switching tabs. The Stat guide button explains Might, Agility, Spirit, and Intellect, including their per-point bonuses.
+
+During action phases, move with WASD or the arrow keys. Space performs a defensive dash, and P or the on-screen Pause button pauses. The full map scales to the available viewport space. The leader and companions attack and use their unlocked class skills automatically; there is no manual damaging nova. Living companions use compact direction-aware formation as a fallback. In combat, vanguard and melee allies approach the closest reachable enemy, while mender, arcanist, and ranger allies locally move away from nearby threats. While the leader lives, every living companion is hard-clamped inside a dedicated player circle (currently 64px) after movement and class skills, and followers speed up to keep up, including during dashes. The faint ring around the leader shows only basic attack range (currently 38px); it is not the companion boundary, so allies may react outside that visible ring while remaining inside their own circle. The vanguard carries a spear, and the rogue throws daggers. Twelve original pixel-art scenes are selected from the quest and active storyline.
+
+Relic quests show one relic at a time; the next appears 2 seconds after collection. If the leader falls while a companion lives, the companions pursue the objective autonomously, including relic collection, while player movement and dash are unavailable. Defeat requires a whole-party wipe. Normal success after leader loss preserves the down state on the result screen, then returning to the guild revives everyone at full HP and restores control. The final boss is a terminal victory with New Run only and a conditional revival epilogue.
+
+The action scene uses original low-resolution pixel art with nearest-neighbor scaling. See `DESIGN.md` for the confirmed rules, provisional balance values, and open design questions, and `AGENTS.md` for project workflow and architecture instructions.
