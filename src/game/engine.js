@@ -25,6 +25,7 @@ import {
   selectQuestScene,
 } from './generator.js';
 import { createCombat, recoverCombatParty } from './combat.js';
+import { applyDebugAction, createDebugState } from './debug.js';
 
 export { tick } from './combat.js';
 
@@ -99,6 +100,7 @@ export function createRun(options = {}) {
     storyRevealed: false,
     rerolls: 0,
     combat: null,
+    debug: createDebugState(),
     lastReward: null,
     message: 'Choose a contract and lead the guild.',
   };
@@ -379,6 +381,7 @@ export function act(state, action, payload = {}) {
     case 'train': result = train(state, input); break;
     case 'continue': result = continueRun(state); break;
     case 'newRun': result = newRun(state); break;
+    case 'debug': result = applyDebugAction(state, input); break;
     default: result = reject(`Unknown action: ${action}.`);
   }
   state.revision = Math.max(0, finite(state.revision, 0)) + 1;

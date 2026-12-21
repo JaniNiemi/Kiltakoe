@@ -446,6 +446,7 @@ function damageEnemy(state, combat, enemy, amount) {
 
 function hurtCombatant(state, combat, target, amount) {
   if (!livingCombatant(target) || combat.over) return;
+  if (state.debug && state.debug.invulnerable) return;
   if (target.classId === 'leader' && combat.invulnerability > 0) return;
   if (target.invulnerability > 0) return;
 
@@ -498,6 +499,87 @@ function normalizeFormationDirection(combat) {
   }
   combat.formationDirX = x / length;
   combat.formationDirY = y / length;
+}
+
+function leaderAIKeys(combat) {
+  const keys = new Set();
+  const leader = combat.party[0];
+  if (!livingCombatant(leader)) return keys;
+  const type = questType(combat.quest);
+  const boss = type === 'boss'
+    ? combat.enemies.find((enemy) => livingEnemy(enemy) && enemy.kind === 'boss')
+    : null;
+  const enemy = boss || nearestEnemy(combat, leader);
+  const enemyDistance = enemy ? distance(leader, enemy) : Infinity;
+  const strafeSign = Math.floor(combat.time / 3) % 2 === 0 ? 1 : -1;
+  let dx = 0;
+  let dy = 0;
+
+  if (type === 'collect' && combat.relics.length) {
+    const relic = combat.relics[0];
+    dx = relic.x - leader.x;
+    dy = relic.y - leader.y;
+    if (enemy && enemyDistance < 42) {
+      dx += (leader.x - enemy.x) / (enemyDistance || 1) * 1.4;
+      dy += (leader.y - enemy.y) / (enemyDistance || 1) * 1.4;
+    }
+  } else if (enemy && type === 'survive') {
+    if (enemyDistance < 100) {
+      dx = leader.x - enemy.x;
+      dy = leader.y - enemy.y;
+    } else {
+      dx = WORLD.WIDTH / 2 - leader.x;
+      dy = WORLD.HEIGHT / 2 - leader.y;
+    }
+  } else if (enemy && type === 'boss') {
+    const phase = combat.time % 5;
+    if (phase < 1.25 && enemyDistance > 36) {
+      dx = enemy.x - leader.x;
+      dy = enemy.y - leader.y;
+    } else if (phase < 1.25 && enemyDistance < 28) {
+      dx = leader.x - enemy.x;
+      dy = leader.y - enemy.y;
+    } else if (phase >= 1.25 && enemyDistance < 86) {
+      dx = leader.x - enemy.x;
+      dy = leader.y - enemy.y;
+    } else {
+      dx = -(enemy.y - leader.y) * strafeSign;
+      dy = (enemy.x - leader.x) * strafeSign;
+    }
+  } else if (enemy) {
+    const desired = 34;
+    if (enemyDistance > desired + 8) {
+      dx = enemy.x - leader.x;
+      dy = enemy.y - leader.y;
+    } else if (enemyDistance < desired - 6) {
+      dx = leader.x - enemy.x;
+      dy = leader.y - enemy.y;
+    } else {
+      dx = -(enemy.y - leader.y) * strafeSign;
+      dy = (enemy.x - leader.x) * strafeSign;
+    }
+  } else {
+    dx = WORLD.WIDTH / 2 - leader.x;
+    dy = WORLD.HEIGHT / 2 - leader.y;
+  }
+
+  const margin = 24;
+  if (leader.x < margin) dx += 2;
+  if (leader.x > WORLD.WIDTH - margin) dx -= 2;
+  if (leader.y < margin) dy += 2;
+  if (leader.y > WORLD.HEIGHT - margin) dy -= 2;
+  const length = Math.hypot(dx, dy) || 1;
+  dx /= length;
+  dy /= length;
+  if (dx > 0.25) keys.add('KeyD');
+  else if (dx < -0.25) keys.add('KeyA');
+  if (dy > 0.25) keys.add('KeyS');
+  else if (dy < -0.25) keys.add('KeyW');
+  const dashRange = type === 'boss' ? 62 : 40;
+  if (enemy && enemyDistance < dashRange && combat.dashCooldown <= 0 && combat.dashTime <= 0) {
+    keys.add('Space');
+  }
+  return keys;
 }
 
 function updateLeader(state, combat, dt, keys) {
@@ -1223,6 +1305,62 @@ function checkObjective(state, combat) {
   }
 }
 
+export function reviveDebugParty(state) {
+  const combat = state.combat;
+  if (!combat || combat.over) return false;
+  for (const member of combat.party) {
+    member.hp = member.maxHp;
+    member.down = false;
+    member.flash = 0;
+    member.guard = 0;
+  }
+  combat.leaderDown = false;
+  return true;
+}
+
+export function downDebugLeader(state) {
+  const combat = state.combat;
+  if (!combat || combat.over) return false;
+  const leader = combat.party[0];
+  if (!livingCombatant(leader)) return false;
+  leader.hp = 0;
+  leader.down = true;
+  leader.guard = 0;
+  combat.leaderDown = true;
+  addEffect(combat, leader.x, leader.y - 20, 'LEADER DOWN', PALETTE.danger, 1.2);
+  return true;
+}
+
+export function defeatDebugEnemies(state) {
+  const combat = state.combat;
+  if (!combat || combat.over) return 0;
+  let count = 0;
+  for (const enemy of combat.enemies) {
+    if (!livingEnemy(enemy)) continue;
+    damageEnemy(state, combat, enemy, enemy.hp + enemy.maxHp + 1);
+    count += 1;
+  }
+  return count;
+}
+
+export function completeDebugQuest(state) {
+  const combat = state.combat;
+  if (!combat || combat.over) return false;
+  const type = questType(combat.quest);
+  if (type === 'clear') {
+    combat.kills = questTarget(combat.quest, type);
+  } else if (type === 'collect') {
+    combat.collected = questTarget(combat.quest, type);
+    combat.relics = [];
+  } else if (type === 'survive') {
+    combat.time = Math.max(combat.time, questDuration(combat.quest));
+  } else {
+    combat.objectiveProgress = 1;
+  }
+  checkObjective(state, combat);
+  return combat.over;
+}
+
 function resolveCombatOutcome(state, combat) {
   if (combat.over) return true;
   syncLeaderDown(combat);
@@ -1271,7 +1409,8 @@ export function tick(state, dt, keys = new Set()) {
   if (remaining <= 0) return state;
   while (remaining > 0 && state.phase === 'action' && state.combat && !state.combat.over) {
     const step = Math.min(MAX_STEP, remaining);
-    updateCombat(state, state.combat, step, keys);
+    const input = state.debug && state.debug.leaderAI ? leaderAIKeys(state.combat) : keys;
+    updateCombat(state, state.combat, step, input);
     remaining -= step;
   }
   return state;

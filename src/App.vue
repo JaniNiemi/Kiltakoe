@@ -15,7 +15,9 @@ import MerchantPanel from './components/MerchantPanel.vue';
 import DojoPanel from './components/DojoPanel.vue';
 import ActionScreen from './components/ActionScreen.vue';
 import RunResult from './components/RunResult.vue';
+import DebugMenu from './components/DebugMenu.vue';
 
+const debugEnabled = import.meta.env.DEV;
 const state = reactive(createRun({ seed: makeSeed() }));
 const activeTab = ref('quests');
 const noticeTone = ref('');
@@ -225,5 +227,11 @@ function startSelectedQuest() {
       <p class="result-subtitle">The run is in an unrecognized phase. Start a new run to continue.</p>
       <button class="pixel-button primary" type="button" @click="dispatch('newRun', {})">Begin new run</button>
     </section>
+
+    <DebugMenu
+      v-if="debugEnabled"
+      :state="state"
+      @action="dispatch('debug', $event)"
+    />
   </main>
 </template>

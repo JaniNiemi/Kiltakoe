@@ -20,6 +20,10 @@ npm run build
 
 The Node tests cover the deterministic simulation, generation, and pixel renderer. The production build checks the Vue application and its imports. Browser smoke testing and layout measurements are run directly in the main agent session.
 
+## Development debug tools
+
+When running `npm run dev`, a collapsed **Debug** tab appears at the right edge; production builds do not render it. Open it to toggle deterministic **Leader AI**, which is off by default and overrides manual movement/dash only while enabled. The panel also provides explicit testing cheats for party invulnerability, reviving the party, downing the leader, defeating enemies, completing the current quest, and adding 100 gold in the guild. Combat cheats are available only during an active quest. Debug completion uses the normal objective and exact one-time reward path, and starting a new run resets all debug flags. These tools are for testing, not additional normal player controls.
+
 ## Play
 
 Between quests, use the guild tabs to hire or dismiss adventurers, buy generated gear, reroll offers, and train at the dojo. Select a quest card, then press the framed Start Quest button in the center of the navigation bar; it stays disabled with an explanation until a quest is selected. Quest cards share the same top edge even when their content heights differ. Every offer shows one exact Gold value and one exact Fame value, never a range, and completion pays those stored values once. Normal completion requirements scale by difficulty as initial playtest tuning: Recruit contracts require 10 kills, 3 relics, or 15 seconds; Veteran contracts require 15 kills, 5 relics, or 25 seconds; and Elite contracts require 25 kills, 8 relics, or 40 seconds, depending on quest type. The final boss remains a single-target objective. Guild screens fit the desktop viewport without page scrolling. Gold pays for purchases and training; fame unlocks higher tiers. A run resets only when the whole party falls.
