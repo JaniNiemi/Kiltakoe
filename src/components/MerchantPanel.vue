@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-import { CLASS_DEFS, RUN } from '../game/config.js';
+import { CLASS_DEFS, RUN, itemSellPrice } from '../game/config.js';
 import { affixEntries, itemSlotLabel, rarityColor, rarityName, restrictionText } from './itemView.js';
 
 const props = defineProps({
@@ -12,7 +12,7 @@ const props = defineProps({
   rerollPrice: { type: Number, default: 10 },
 });
 
-const emit = defineEmits(['buy', 'rerollShop']);
+const emit = defineEmits(['buy', 'sell', 'rerollShop']);
 const inventoryFull = computed(() => props.inventory.length >= RUN.INVENTORY_LIMIT);
 
 const SLOT_MARKS = Object.freeze({
@@ -62,7 +62,7 @@ function compatibleSummary(item) {
 }
 
 function buyReason(item) {
-  if (inventoryFull.value) return 'Inventory full. Equip or replace gear first.';
+  if (inventoryFull.value) return 'Inventory full. Sell or equip gear first.';
   if (props.gold < item.price) return `Need ${item.price - props.gold} more gold.`;
   return `Buy ${item.name} for ${item.price} gold.`;
 }
@@ -80,7 +80,7 @@ function inventoryTitle(item) {
       <div>
         <p class="eyebrow">The Gilded Anvil</p>
         <h2 id="merchant-title">Merchant & shared inventory</h2>
-        <p>Buy generated wares and review the shared bag without leaving this screen. Equip purchases from the Roster tab.</p>
+        <p>Buy generated wares, sell unwanted bagged gear, and review the shared bag without leaving this screen. Equip purchases from the Roster tab.</p>
       </div>
       <div class="section-actions">
         <span class="tag gold">Bag {{ inventory.length }} / {{ RUN.INVENTORY_LIMIT }}</span>
@@ -100,7 +100,7 @@ function inventoryTitle(item) {
     <div class="merchant-layout">
       <section class="shop-workspace" aria-labelledby="shop-wares-title">
         <h3 id="shop-wares-title" class="workspace-title">Wares <span>{{ offers.length }} offers</span></h3>
-        <p v-if="inventoryFull" class="party-warning merchant-warning">Inventory full. Equip or replace gear before buying.</p>
+        <p v-if="inventoryFull" class="party-warning merchant-warning">Inventory full. Sell or equip gear before buying.</p>
         <div v-if="offers.length" class="merchant-grid">
           <article
             v-for="item in offers"
@@ -142,7 +142,7 @@ function inventoryTitle(item) {
 
       <aside class="merchant-inventory" aria-labelledby="merchant-inventory-title">
         <h3 id="merchant-inventory-title" class="workspace-title">Shared inventory <span>{{ inventory.length }} / {{ RUN.INVENTORY_LIMIT }}</span></h3>
-        <p class="merchant-inventory-help">Replacement and unequipped gear returns here. Manage it in Roster.</p>
+        <p class="merchant-inventory-help">Sell bagged gear for {{ RUN.ITEM_SELL_RATE * 100 }}%; equip in Roster.</p>
         <div v-if="inventory.length" class="shop-inventory-list">
           <div
             v-for="item in inventory"
@@ -157,6 +157,14 @@ function inventoryTitle(item) {
                 {{ itemSlotLabel(item.slot) }} | {{ warningFor(item) ? 'Wait' : 'Ready' }}
               </small>
             </div>
+            <button
+              class="pixel-button small inventory-sell-button"
+              type="button"
+              :aria-label="`Sell ${item.name} for ${itemSellPrice(item)} gold.`"
+              @click="emit('sell', { itemId: item.id })"
+            >
+              Sell {{ itemSellPrice(item) }}g
+            </button>
           </div>
         </div>
         <div v-else class="empty-state">The shared inventory is empty. Purchased and replaced equipment will appear here.</div>

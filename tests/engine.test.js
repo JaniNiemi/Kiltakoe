@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { createRun, act, tick, getPartyCap, getActorStats } from '../src/game/engine.js';
 import { generateAdventurer, generateItem, generateQuest, selectQuestScene } from '../src/game/generator.js';
-import { BOSS_SCENE_IDS, dojoCost, rerollCost } from '../src/game/config.js';
+import { BOSS_SCENE_IDS, RUN, dojoCost, rerollCost } from '../src/game/config.js';
 
 function makeRun(seed = 123) {
   return createRun({ seed });
@@ -369,4 +369,44 @@ test('level-unlocked class skills trigger automatically during combat', () => {
   enemy.y = leader.y;
   tick(state, 1 / 60, new Set());
   assert.ok(leader.skillTimers.ember_slash > 0 || state.combat.effects.some((effect) => effect.text === 'Ember Slash'));
+});
+
+test('selling inventory gear frees space, pays once, and excludes equipped items', () => {
+  const state = makeRun(414243);
+  state.gold = 0;
+  state.inventory = Array.from({ length: RUN.INVENTORY_LIMIT }, () => generateItem(state, {
+    slot: 'boots',
+    levelRequirement: 1,
+    classRestriction: 'any',
+    playerLevel: 1,
+  }));
+  const item = state.inventory[0];
+  item.price = 100;
+  assert.equal(state.inventory.length, RUN.INVENTORY_LIMIT);
+
+  const first = act(state, 'sell', { itemId: item.id });
+  assert.equal(first.ok, true);
+  assert.equal(first.message, `Sold ${item.name} for 40 gold.`);
+  assert.equal(state.inventory.length, RUN.INVENTORY_LIMIT - 1);
+  assert.equal(state.gold, 40);
+  assert.equal(state.inventory.some((entry) => entry.id === item.id), false);
+
+  const second = act(state, 'sell', { itemId: item.id });
+  assert.equal(second.ok, false);
+  assert.match(second.message, /not in inventory/);
+  assert.equal(state.gold, 40);
+  assert.equal(state.inventory.length, RUN.INVENTORY_LIMIT - 1);
+
+  const replacement = generateItem(state, { slot: 'boots', levelRequirement: 1, classRestriction: 'any', playerLevel: 1 });
+  replacement.price = 10;
+  state.shop = [replacement];
+  assert.equal(act(state, 'buy', { itemId: replacement.id }).ok, true);
+  assert.equal(state.inventory.length, RUN.INVENTORY_LIMIT);
+  assert.equal(state.gold, 30);
+
+  const actor = state.party[1];
+  assert.equal(act(state, 'equip', { actorId: actor.id, itemId: replacement.id, slotId: 'boots' }).ok, true);
+  assert.equal(act(state, 'sell', { itemId: replacement.id }).ok, false);
+  assert.equal(state.gold, 30);
+  assert.equal(actor.equipment.boots.id, replacement.id);
 });

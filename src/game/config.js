@@ -6,6 +6,7 @@ export const RUN = Object.freeze({
   START_PARTY: 2,
   MAX_PARTY: 5,
   INVENTORY_LIMIT: 12,
+  ITEM_SELL_RATE: 0.4,
   HIRE_OFFERS: 3,
   SHOP_OFFERS: 4,
   MIN_QUESTS: 5,
@@ -321,6 +322,13 @@ export function dojoCost(level) {
 
 export function rerollCost(previousRerolls) {
   return RUN.REROLL_BASE + RUN.REROLL_STEP * Math.max(0, Math.floor(Number(previousRerolls) || 0));
+}
+
+export function itemSellPrice(item) {
+  const numeric = Number(item && item.price);
+  const price = Number.isFinite(numeric) ? Math.max(0, Math.floor(numeric)) : 0;
+  if (price <= 0) return 0;
+  return Math.min(price, Math.max(1, Math.floor(price * RUN.ITEM_SELL_RATE)));
 }
 
 export function playerQuestXp(difficulty = 1, finalBoss = false) {

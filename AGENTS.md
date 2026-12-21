@@ -24,6 +24,7 @@
 - Treat the content tables in `DESIGN.md` section 5B as **Proposed** pending balance review, including the difficulty-scaled objective requirements, base-gold multiplier, formation offsets, catch-up speeds, combat-positioning ranges and hard-circle radius, stat coefficients, numeric basic ranges, scene-weight values, and final relic-delay tuning. Do not present them as confirmed long-term rules or expand them without owner review. The one-relic sequence, canonical scene IDs, and independent skill AoE radii are confirmed separately.
 - Do not assume that every target feature is already implemented. Check the current prototype before building on it.
 - Equipment has eight independent slots: weapon, boots, chest armor, gauntlets, helmet, necklace, ring 1, and ring 2. Ring items fit either ring slot; weapon items use the approved weapon slot.
+- Merchant selling follows `DESIGN.md` D-28: inventory-only resale at 40% with bounded minimum and zero-price handling. Use the shared `itemSellPrice()` helper for UI and engine values, remove the item before paying exactly once, and reject repeated sales of the same ID. Equipped items are excluded. Keep all 12 Sell controls visible and hit-testable at the verified desktop sizes.
 - Preserve meaningful player agency when adding randomness. Random quests, hires, and equipment should create trade-offs, not arbitrary unwinnable states.
 
 ## Technical constraints
@@ -39,12 +40,12 @@
 - Give adventurers and equipment instances stable unique IDs. Do not use class/role or item name as identity; generated rosters may contain multiple adventurers of one class, and generated gear needs instance-level effects.
 - Drive displayed quest rewards and actual payouts from the same stored offer values. Completion pays those exact Gold/Fame values once without another roll so the UI cannot promise a different reward from the simulation.
 - Prefer data-driven class, item, quest, skill, and reward definitions. Avoid duplicating rules in UI templates.
-- The Vue app uses the module API in `src/game/engine.js`. Update every caller and test when that API changes.
+- The Vue app uses the public module API in `src/game/engine.js`; `src/game/combat.js` owns encounter creation, combat simulation, quest outcomes, and combat recovery. Keep the engine facade and every caller/test aligned when that API changes.
 - Match the surrounding code's style and keep changes minimal. Do not rewrite working systems merely because a new design is larger.
 
 ## Verification and documentation
 
-- Add or update tests for new mechanics, especially random-generation bounds, equipment-slot rules, exact stored rewards, rerolls, hiring/dismissal, party-cap growth, dojo transactions, formation following, leader-down autonomous objectives, whole-party wipe/tie handling, revival, one-relic timing and AI pickup, scene coverage, and downed-sprite/label rendering.
+- Add or update tests for new mechanics, especially random-generation bounds, equipment-slot rules, selling and full-bag recovery, exact stored rewards, rerolls, hiring/dismissal, party-cap growth, dojo transactions, formation following, leader-down autonomous objectives, whole-party wipe/tie handling, revival, one-relic timing and AI pickup, scene coverage, and downed-sprite/label rendering.
 - Companion-circle tests must measure actual actor-center distance, including stationary/outside fixtures, full dashes, arena edges, and post-skill movement; target-only assertions are insufficient.
 - From the project root, run `npm test` for simulation and generation tests, `npm run build` for the Vue production build, and `node --check` on changed plain JavaScript files. Run a browser smoke check after integration and document any stack-specific equivalents.
 - For UI changes, run Playwright MCP directly in the main agent session at 1024x768, 1280x720, and 1440x900. Measure document and element bounds, hit-test important controls, and exercise maximum party/inventory content where relevant. Run all browser tests yourself; do not delegate browser tests or blind reviews to subagents.

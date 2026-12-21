@@ -3719,6 +3719,41 @@ body {
   }
 }
 
+.shop-inventory-list {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+}
+
+.shop-inventory-list .inventory-item {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  align-items: start;
+  padding: 1px 4px;
+}
+
+.shop-inventory-list .inventory-item small {
+  margin-top: 1px;
+}
+
+.merchant-inventory-help {
+  margin-bottom: 3px;
+}
+
+.pixel-button.small.inventory-sell-button {
+  width: 100%;
+  min-height: 24px;
+  padding: 2px 4px;
+  font-size: 12px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+@media (max-width: 540px) {
+  .shop-inventory-list {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

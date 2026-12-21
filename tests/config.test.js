@@ -19,6 +19,7 @@ import {
   deriveCombatStats,
   dojoCost,
   fameTierFor,
+  itemSellPrice,
   partyCapForLevel,
   playerLevelForXp,
   rerollCost,
@@ -45,6 +46,16 @@ test('fame tiers and economy helpers use the approved values', () => {
   assert.equal(dojoCost(4), 240);
   assert.equal(rerollCost(0), 10);
   assert.equal(rerollCost(3), 40);
+});
+
+test('item resale uses the shared 40% rate with bounded minimum and zero-price handling', () => {
+  assert.equal(RUN.ITEM_SELL_RATE, 0.4);
+  assert.equal(itemSellPrice({ price: 100 }), 40);
+  assert.equal(itemSellPrice({ price: 9 }), 3);
+  assert.equal(itemSellPrice({ price: 3 }), 1);
+  assert.equal(itemSellPrice({ price: 1 }), 1);
+  assert.equal(itemSellPrice({ price: 0 }), 0);
+  assert.equal(itemSellPrice({ price: -10 }), 0);
 });
 
 test('quest requirement tables and the public stat guide use the requested data', () => {

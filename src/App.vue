@@ -191,6 +191,7 @@ function startSelectedQuest() {
             :player-level="playerLevel"
             :reroll-price="currentRerollCost"
             @buy="dispatch('buy', $event)"
+            @sell="dispatch('sell', $event)"
             @reroll-shop="dispatch('rerollShop', $event)"
           />
         </div>
