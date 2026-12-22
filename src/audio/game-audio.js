@@ -19,7 +19,7 @@ function degreeFrequency(track, degree, octaveOffset = 0) {
 
 export class GameAudio {
   constructor() {
-    this.enabled = false;
+    this.enabled = true;
     this.context = null;
     this.master = null;
     this.musicGain = null;
@@ -89,7 +89,16 @@ export class GameAudio {
   async setEnabled(value) {
     const enabled = Boolean(value);
     if (this.enabled === enabled) {
-      if (enabled && this.context?.state === 'suspended') await this.context.resume();
+      if (enabled) {
+        const context = this.ensureContext();
+        if (!context) return false;
+        if (context.state === 'suspended') await context.resume();
+        if (!this.enabled || context.state !== 'running') return false;
+        if (this.musicTimer === null) {
+          this.master.gain.setTargetAtTime(0.8, context.currentTime, 0.015);
+          this.startMusic(this.sceneKey);
+        }
+      }
       return this.enabled;
     }
     if (!enabled) {
@@ -354,6 +363,7 @@ export class GameAudio {
     this.musicGain = null;
     this.sfxGain = null;
     this.noiseBuffer = null;
+    this.enabled = true;
   }
 }
 

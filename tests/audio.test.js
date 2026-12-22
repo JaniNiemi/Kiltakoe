@@ -145,9 +145,10 @@ test('audio snapshots preserve scene, combat values, and effect object identity'
   assert.equal(result.effects[0], effect);
 });
 
-test('game audio defaults off and does not create a context while disabled', () => {
+test('game audio defaults on without creating a context before browser interaction', () => {
   const audio = new GameAudio();
-  assert.equal(audio.enabled, false);
+  assert.equal(audio.enabled, true);
+  assert.equal(audio.context, null);
   assert.equal(audio.ensureContext(), null);
   assert.equal(audio.playSfx('hit'), false);
   audio.handleAction('buy', { ok: true });
@@ -163,6 +164,29 @@ test('game audio defaults off and does not create a context while disabled', () 
   assert.equal(audio.sceneKey, 'guild');
   assert.equal(audio.getDiagnostics().contextState, 'uninitialized');
   audio.destroy();
+  assert.equal(audio.enabled, true);
+  assert.equal(audio.context, null);
+});
+
+test('default-on audio unlocks and starts music only once', async () => {
+  const audio = new GameAudio();
+  const context = {
+    state: 'suspended',
+    currentTime: 2,
+    resume: async () => { context.state = 'running'; },
+  };
+  audio.ensureContext = () => context;
+  audio.master = { gain: { setTargetAtTime: () => {} } };
+  let starts = 0;
+  audio.startMusic = (key) => {
+    starts += 1;
+    audio.sceneKey = key;
+    audio.musicTimer = 1;
+  };
+  assert.equal(await audio.setEnabled(true), true);
+  assert.equal(starts, 1);
+  assert.equal(await audio.setEnabled(true), true);
+  assert.equal(starts, 1);
 });
 
 test('procedural audio source does not introduce unseeded randomness', () => {

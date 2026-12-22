@@ -26,7 +26,7 @@ When running `npm run dev`, a collapsed **Debug** tab appears at the right edge;
 
 ## Sound
 
-Sound is **off by default**. Select **Sound off** on the left edge to enable music and effects. Select **Sound on** to mute them together. Pausing keeps the music playing.
+Sound is **on by default**. Browser autoplay rules require a user gesture, so music starts after the first click or keypress rather than during page load. Select **Sound on** on the left edge to mute music and effects together; select **Sound off** to enable them again. Pausing keeps the music playing.
 
 Original Web Audio synthesis gives the guild a lute theme shared by all guild tabs. Each of the 12 arenas has a different motif. Final encounters add a faster drum pattern and a choral theme. Recruitment, legendary purchases, class attacks, healing and quest outcomes have distinct cues. Busy encounters prioritize objectives and defensive movement.
 

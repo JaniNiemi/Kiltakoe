@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { gameAudio } from '../audio/game-audio.js';
 
 const enabled = ref(gameAudio.enabled);
@@ -12,7 +12,7 @@ async function toggle() {
   error.value = '';
   try {
     if (gameAudio.enabled) {
-      gameAudio.playSfx('ui');
+      if (gameAudio.context?.state === 'running') gameAudio.playSfx('ui');
       await gameAudio.setEnabled(false);
     } else {
       const started = await gameAudio.setEnabled(true);
@@ -26,6 +26,35 @@ async function toggle() {
     pending.value = false;
   }
 }
+
+async function unlock() {
+  if (pending.value || !gameAudio.enabled || gameAudio.musicTimer !== null) return;
+  pending.value = true;
+  error.value = '';
+  try {
+    const started = await gameAudio.setEnabled(true);
+    if (!started) error.value = 'Audio unavailable';
+  } catch {
+    error.value = 'Audio could not start';
+  } finally {
+    enabled.value = gameAudio.enabled;
+    pending.value = false;
+  }
+}
+
+function handleInteraction() {
+  void unlock();
+}
+
+onMounted(() => {
+  window.addEventListener('click', handleInteraction);
+  window.addEventListener('keydown', handleInteraction);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('click', handleInteraction);
+  window.removeEventListener('keydown', handleInteraction);
+});
 </script>
 
 <template>
