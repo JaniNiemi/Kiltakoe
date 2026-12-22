@@ -1,6 +1,6 @@
 # Kiltakoe · The Ember Oath
 
-Kiltakoe is a pixel-art adventurer-guild game built with Vue 3, Vite, and JavaScript modules. Lead a party through generated quests, build a roster, equip adventurers, train at the dojo, and shape a run's storyline.
+Kiltakoe is a pixel-art party adventure built with Vue 3, Vite, and JavaScript modules. Lead a party through generated quests, build a roster, equip adventurers, train at the dojo, and shape a run's storyline.
 
 ## Run the Vue app
 
@@ -22,15 +22,19 @@ The Node tests cover the deterministic simulation, generation, pixel renderer, a
 
 ## Development debug tools
 
-When running `npm run dev`, a collapsed **Debug** tab appears at the right edge; production builds do not render it. Open it to toggle deterministic **Leader AI**, which is off by default and overrides manual movement/dash only while enabled. The panel also provides explicit testing cheats for party invulnerability, reviving the party, downing the leader, defeating enemies, completing the current quest, and adding 100 gold in the guild. Combat cheats are available only during an active quest. Debug completion uses the normal objective and exact one-time reward path, and starting a new run resets all debug flags. These tools are for testing, not additional normal player controls.
+When running `npm run dev`, press **F3** to open or close the debug panel. The shortcut is only active in development. The panel includes deterministic **Leader AI**, which is off by default and overrides manual movement/dash only while enabled. The panel also provides explicit testing cheats for party invulnerability, reviving the party, downing the leader, defeating enemies, completing the current quest, and adding 100 gold or 15 fame in the guild. Fame updates the tier immediately. Existing offers stay in place until refreshed. Combat cheats are available only during an active quest. Debug completion uses the normal objective and exact one-time reward path, and starting a new run resets all debug flags. These tools are for testing, not additional normal player controls.
+
+Under **Debug**, choose **Music** or **Sound effect** and press the adjacent **Play** button. The first three tracks are the final boss arrangements. Effects play in isolation. **Resume**, closing the panel or changing game phase restores game audio. The global mute still applies. Previewing audio does not pause combat.
 
 ## Sound
 
 Sound is **on by default**. Browser autoplay rules require a user gesture, so music starts after the first click or keypress rather than during page load. Select **Sound on** on the left edge to mute music and effects together; select **Sound off** to enable them again. Pausing keeps the music playing.
 
-Original Web Audio synthesis gives the guild a lute theme shared by all guild tabs. Each of the 12 arenas has a different motif. Final encounters add a faster drum pattern and a choral theme. Recruitment, legendary purchases, class attacks, healing and quest outcomes have distinct cues. Busy encounters prioritize objectives and defensive movement.
+The experimental tavern theme plays across the guild tabs. Append `?music=lute` to the game URL to compare the previous slower tune. Both are original Web Audio arrangements without ambient noise. Each of the 12 arenas has a different motif. Final encounters add a faster drum pattern and a choral theme. Recruitment, legendary purchases, class attacks, healing and quest outcomes have distinct cues. Busy encounters prioritize objectives and defensive movement.
 
 ## Play
+
+You lead a party of adventurers who meet at the guild. The experimental room in the header shows your current party resting together. Click the scene to hide it and **Show room** to bring it back. The choice lasts until you reload. The scene stays still when reduced motion is enabled. Party level governs equipment requirements and party capacity. Each adventurer also has a separate level for unlocking skills.
 
 Between quests, use the guild tabs to hire or dismiss adventurers, buy generated gear, reroll offers, and train at the dojo. Select a quest card, then press the framed Start Quest button in the center of the navigation bar; it stays disabled with an explanation until a quest is selected. The illustration shows the contract’s story. Diamonds indicate difficulty, and the path at the bottom tracks progress toward the final boss. Every offer shows one exact Gold value and one exact Fame value, never a range, and completion pays those stored values once. Normal completion requirements scale by difficulty as initial playtest tuning: Recruit contracts require 10 kills, 3 relics, or 15 seconds; Veteran contracts require 15 kills, 5 relics, or 25 seconds; and Elite contracts require 25 kills, 8 relics, or 40 seconds, depending on quest type. The final boss remains a single-target objective. Guild screens fit the desktop viewport without page scrolling. Gold pays for purchases and training; fame unlocks higher tiers. A run resets only when the whole party falls.
 

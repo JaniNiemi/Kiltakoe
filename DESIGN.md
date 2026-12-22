@@ -14,7 +14,7 @@ The repository contains the Vue vertical slice; the unused classic-script protot
 
 ## 1. Vision
 
-Kiltakoe is an adventurer-guild leadership game inspired by D&D-style classes, party building, levels, and equipment. The player is the leader of an adventuring group, not merely a single hero.
+Kiltakoe is a fantasy adventure inspired by D&D-style classes, party building, levels, and equipment. The player leads a group of adventurers. The guild provides contracts and a place to rest between quests.
 
 The game has two connected play modes:
 
@@ -27,7 +27,7 @@ The intended appeal is the combination of moment-to-moment survival, party compo
 
 | ID | Decision | What is settled |
 | --- | --- | --- |
-| D-01 | Player fantasy | The player leads an adventurer group within an adventurer's guild. The setting and characters take inspiration from D&D. |
+| D-01 | Player fantasy | The player leads an adventuring party that uses the guild’s services. The guild is a meeting place between contracts. Shared progression is called party level and party XP. The setting and characters take inspiration from D&D. |
 | D-02 | Action-phase role | The player controls movement and a defensive dash while the leader and companions auto-attack. Damaging manual attacks are removed. Dash timing and invulnerability have a confirmed vertical-slice baseline in section 5A; additional utility input remains open. Class skills are automatic AI behaviors under D-19. |
 | D-03 | Companion classes | The party is built from classed characters with different combat roles. |
 | D-04 | Quest selection | Between action phases, the player chooses from 2 or 3 randomly generated quests on the guild quest board for the current concise scope. |
@@ -46,7 +46,7 @@ The intended appeal is the combination of moment-to-moment survival, party compo
 | D-17 | Paid rerolls | Both quest boards and shops can be rerolled with gold. The price escalates after each reroll in a hub; the base price, reset timing, and any limits are open. |
 | D-18 | UI technology | Vue 3 with Vite and JavaScript ES modules is the confirmed application stack. The offline requirement remains open. |
 | D-21 | Pixel-art presentation | Original 16-bit-style fantasy pixel art is confirmed: a 480x270 internal canvas, 16-pixel tiles, small sprite matrices, a limited palette, and nearest-neighbor scaling. |
-| D-22 | Viewport-first interface | Guild management and combat keep primary content and controls visible without page scrolling at the verified desktop sizes. Quest cards only select and align to the same top edge even when content heights differ; one framed Start Quest button sits in the center of guild navigation and explains its disabled state. Companion selection keeps eight gear slots and filtered inventory adjacent. Essential instructions must not be hidden to make content fit. |
+| D-22 | Viewport-first interface | Party management and combat keep primary content and controls visible without page scrolling at the verified desktop sizes. Quest cards only select and align to the same top edge even when content heights differ; one framed Start Quest button sits in the center of guild navigation and explains its disabled state. Companion selection keeps eight gear slots and filtered inventory adjacent. Essential instructions must not be hidden to make content fit. |
 | D-19 | Class-skill activation | Level-unlocked class skills trigger automatically through AI rather than requiring additional player input. Exact triggers, cooldowns, and targeting rules are open. |
 | D-20 | Story selection | The first few quests shape the run's main storyline and final antagonist. Section 5A confirms the current selection rule; storyline disclosure details and unapproved scene-weight values remain Open or Proposed as marked below. |
 | D-23 | Party continuity | Living companions follow stable, direction-aware role formation and retain automatic attacks and skills. While the leader lives, front-line roles approach the closest reachable enemy and backline roles locally kite nearby threats inside a dedicated hard player circle, returning to formation when no threat is near. Actual living-companion positions are constrained after movement and again after skills; the visible basic-attack ring is not this boundary. After leader loss, living companions pursue the objective autonomously and player movement/dash are unavailable. Defeat occurs only on a whole-party wipe; objective success wins an exact same-checkpoint tie. Normal success preserves down flags on the result screen, then returning to the guild revives everyone at full HP and restores player control. |
@@ -55,7 +55,7 @@ The intended appeal is the combination of moment-to-moment survival, party compo
 | D-26 | Combat readability | The living leader has a faint dashed basic-attack range ring; it is not the companion movement boundary. The vanguard visibly uses a spear and the rogue throws daggers. Skill AoE radii are independent of basic attack range. Numeric class and enemy ranges are Proposed pending playtest in section 5B. |
 | D-27 | Difficulty-scaled objectives | Normal clear, collect, and survive quests store lower completion requirements for Recruit and higher requirements for Elite, with Veteran between them. Exact tier values are Proposed in section 5B. No additional enemy-toughness scaling was added in this revision, and the final boss remains a single-target objective. |
 | D-28 | Gear resale | Players can sell unwanted items directly from the shared inventory at the merchant. Resale pays 40% of purchase price rounded down, with a 1-gold minimum for priced items and 0 for zero-price items. Equipped items cannot be sold directly. Removing the item precedes its exact one-time payout, so selling the same ID again fails. This preserves speculative-purchase risk while preventing a full-bag lockout. |
-| D-29 | Development debug tools | A collapsed debug menu is available only in Vite development mode for owner testing. Leader AI is deterministic, opt-in, default off, and overrides manual movement/dash only while enabled by feeding the ordinary simulation input path. Debug cheats are explicit, combat-only except a guild-only gold grant; quest completion uses the normal objective and exact one-time reward path. New runs reset debug flags, and production does not render the menu. |
+| D-29 | Development debug tools | F3 toggles the hidden debug panel in Vite development mode. There is no on-screen launcher. Leader AI is deterministic, opt-in, default off, and overrides manual movement/dash only while enabled by feeding the ordinary simulation input path. Debug cheats are explicit, with guild-only gold and fame grants and combat-only encounter commands. Audio previews are available in every phase without changing the run. Quest completion uses the normal objective and exact one-time reward path. New runs reset debug flags, and production does not render the menu. |
 | D-30 | Actor art and hit feedback | Keep the 16-bit pixel grid. Distinguish allies, enemies and bosses with dark-fantasy silhouettes and hard cel-shaded light bands. Living party members briefly lean with the damage flash to make hits legible without moving hitboxes. |
 | D-31 | Legendary gear | Expensive, high-impact merchant items compete with hiring and several smaller upgrades for the same gold. Existing bag, compatibility, equipment and resale rules apply. |
 | D-32 | Close formation | Keep living companions closer to the leader to make dodging more predictable and improve front-line survivability. Retain the D-23 role behavior, leader-down autonomy and separate attack ring. Numeric tuning remains Proposed. |
@@ -66,6 +66,10 @@ The intended appeal is the combination of moment-to-moment survival, party compo
 | D-37 | Placeholder audio | Simple original procedural Web Audio music and sound effects are confirmed for the current vertical slice: distinct loops for the guild, all 12 scenes, victory and defeat, plus effects for UI/actions, hits, party damage, healing, skills, dashes, relics, and quest outcomes. Audio is on by default, with one global Sound on/Sound off mute control in every phase. Browser autoplay rules require the AudioContext to remain uninitialized until the first click or keypress, which then starts the current music. These are iterable placeholders, not a final mix; pausing gameplay leaves music playing. Final volume, mix, accessibility, and whether to replace synthesis with recorded assets remain Open. |
 | D-38 | Sound and combat feedback | Expand D-37 with a lute-led guild theme, scene arrangements, a boss chant, class and gear cues, and brief hit feedback. Keep threats legible in a full party by prioritizing enemy shots, limiting simultaneous numbers and sounds, and using small pixel effects for skills, dashes and deaths. Heavy hits can briefly stop action and shift the view. Respect reduced motion. Combat rules, hitboxes, seeded rolls and the global audio mute control remain unchanged. Mix and effect strengths are initial tuning. |
 
+### Presentation trial · pending owner review
+
+A small, hideable room shows the current party at a shared table during guild visits. Fame adds keepsakes on the mantel. A brighter tavern arrangement accompanies the visit, with the old lute theme available through `?music=lute`. The trial adds no progression or ownership mechanics. Review visual density and the mood of the music before adopting either permanently.
+
 ## 3. Target core loop
 
 ```text
@@ -74,7 +78,7 @@ Guild hub
   -> Select one quest
   -> Action phase
   -> Results and rewards
-  -> Guild management
+  -> Party management
   -> Next quest board
 ```
 
@@ -104,7 +108,7 @@ A completed quest pays the exact gold and fame stored on its offer, based on dif
 
 Normal success after leader loss preserves down flags on the result screen; returning to the guild revives everyone at full HP and restores player control. The final boss is a terminal victory with New Run only, no post-game farming, and a conditional revival epilogue if the leader was downed. A whole-party wipe resets the run and its resources. Future campaigns, saves, and persistent progression remain open.
 
-### Guild management
+### Party management
 
 Before the next quest, the player can:
 
@@ -183,7 +187,7 @@ These values are **Confirmed** by owner approval of the full preset. They are th
 
 - The debug menu renders only with `import.meta.env.DEV` and starts collapsed. `state.debug` defaults both flags to off, and `newRun` resets them. Normal manual input is unchanged while leader AI is off.
 - Leader AI lives in `combat.js`, consumes no RNG, and generates ordinary movement/dash keys inside `tick()`. Vue only dispatches the toggle; the AI does not change stats, attacks, rewards, or the approved normal control scheme.
-- `debug.js` owns the explicit `leaderAI`, `invulnerable`, `reviveParty`, `downLeader`, `defeatEnemies`, `completeQuest`, and `addGold` commands. Combat commands require an active quest. The gold grant is guild-only and uses the shared `DEBUG_GOLD_GRANT` value of 100 for both UI and simulation.
+- `debug.js` owns the explicit `leaderAI`, `invulnerable`, `reviveParty`, `downLeader`, `defeatEnemies`, `completeQuest`, `addGold`, and `addFame` commands. Combat commands require an active quest. The guild-only grants share `DEBUG_GOLD_GRANT` (100) and `DEBUG_FAME_GRANT` (15) between UI and simulation. Fame leaves existing offers and RNG untouched.
 - Debug completion sets the current objective through the existing combat helpers and uses the normal `checkObjective()`/`completeQuest()` path, preserving exact stored Gold/Fame values and one-time payout. Defeating enemies likewise uses the normal damage/kill path.
 - Tests must cover debug defaults/reset, invalid commands and phases, manual-versus-AI input, RNG-free AI movement, ordinary dash behavior, initial and delayed relic collection, invulnerability, leader-down/revival and whole-party wipes, enemy defeat, exact payouts for every objective, and a live AI clear quest. Browser checks must cover the open/closed panel at every verified desktop size and confirm production does not render it.
 
@@ -271,7 +275,7 @@ The approved preset is sufficient for the first vertical slice. The next design 
 - `index.html` loads `src/main.js`, which mounts the Vue 3 application. Vite provides development, preview, and production builds.
 - `src/game/config.js` owns approved classes, skills, stats, slots, level curves, fame tiers, and economy helpers. `rng.js` owns seeded randomness and `id.js` owns stable generated IDs.
 - `src/game/generator.js` creates adventurers, items, quests, boards, shops, deterministic scene selection, and exact stored offer rewards. `src/game/engine.js` owns mutable run-state creation, guild actions, and the public `createRun`/`act`/`getPartyCap`/`getActorStats` API, re-exporting `tick`. `src/game/combat.js` owns encounter creation, combat simulation, formation/combat positioning/autonomous AI, sequential relic state, quest outcomes and exact one-time payout, story progression, and combat recovery. Neither engine module imports Vue or touches the DOM.
-- `src/game/debug.js` owns debug flags, validated commands, and the shared gold grant. `combat.js` owns deterministic leader-AI input and combat debug helpers. `DebugMenu.vue` renders only with `import.meta.env.DEV` and dispatches `act('debug', ...)`; it does not mutate simulation state directly.
+- `src/game/debug.js` owns debug flags, validated commands, and the shared gold and fame grants. `combat.js` owns deterministic leader-AI input and combat debug helpers. `DebugMenu.vue` renders only with `import.meta.env.DEV` and dispatches `act('debug', ...)`; it does not mutate simulation state directly.
 - `src/audio/audio-config.js` owns the scene motifs, guild melody, boss chant and data-driven sound-effect recipes. `audio-events.js` prioritizes cues from state snapshots and typed combat effects; `game-audio.js` defaults to enabled but lazily creates/resumes the AudioContext only on the first click or keypress, schedules music ahead, throttles rapid effects, and handles mute/cleanup with deterministic noise. `App.vue` watches phase/scene/combat revisions and maps action results, while `AudioControls.vue` provides the global Sound on/Sound off mute and interaction unlock without overriding a mute. These modules do not mutate simulation state or consume its seeded RNG.
 - `src/render/pixel.js` owns the 480x270 pixel-art canvas renderer, including the leader range ring, weapon visuals, semantic telegraphs, and downed sprites. `src/render/scene-data.js` owns the original matrices, palettes, landmarks, regions, and ambient data for the 12 canonical scenes. Vue components own screens, input, HUD, and animation-loop wiring; they dispatch actions rather than implementing guild rules in templates.
 - `PixelArt.vue` draws small nearest-neighbor canvases from `src/render/guild-art.js` and the shared portraits in `src/render/pixel.js`. Decorative story banners consume no run RNG and do not predict arena selection. Equipment art represents the slot or weapon family, with rarity accents. Item IDs still determine selection and transactions.
@@ -317,3 +321,6 @@ The approved preset is sufficient for the first vertical slice. The next design 
 - Sound and combat feedback (D-38). Eight-bar arrangements and a shared attack sound limit keep full-party combat intelligible. The renderer replaces routine combat labels with skill shapes, ash and a small set of non-overlapping numbers. Charge warnings use shared movement constants. Impact pauses and camera movement live in the presentation layer so no effect draws gameplay randomness or changes attack calculations.
 - Guild mix (D-38). Removed synthesized rain, fire crackle and pluck noise because the background hiss was distracting in the guild and merchant screens. Purchase cues and battle percussion remain independent.
 - Default-on audio (D-37 revision). The owner requested audio on by default. The enabled preference now starts on, while the AudioContext remains uninitialized until the first click or keypress required by browser autoplay rules. The global control still mutes and re-enables all audio, and the interaction unlock cannot override a mute. Gameplay and combat audio mapping are unchanged. Direct verification passed 142/142 Node tests, the 38-module production build and syntax checks. Playwright covered first-click/keypress startup, persistent mute/re-enable, first-click mute without context creation, a live combat scene transition and hit cue, and toggle/layout hit-testing at 1024x768, 1280x720, and 1440x900 with zero console errors.
+- Party identity (D-01). The party earns levels and returns to a shared meeting place. Updated requirements, XP labels and result messages to clarify whom the player leads. The level thresholds and simulation remain unchanged. The room and tavern score are presentation trials.
+- D-29 revision. Added fame for tier testing and isolated previews of all effects and music, including the three final boss arrangements. This allows listening without completing a run. Resume, closing the panel and phase changes end the preview. The global mute applies throughout.
+- D-29 revision. Removed the permanent Debug tab to keep the game interface clear. F3 toggles the panel even while preview controls have focus.
