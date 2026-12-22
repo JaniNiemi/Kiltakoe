@@ -28,7 +28,7 @@ async function toggle() {
 }
 
 async function unlock() {
-  if (pending.value || !gameAudio.enabled || gameAudio.musicTimer !== null) return;
+  if (pending.value || !gameAudio.enabled || gameAudio.preview || gameAudio.musicTimer !== null) return;
   pending.value = true;
   error.value = '';
   try {

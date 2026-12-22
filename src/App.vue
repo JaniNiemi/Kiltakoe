@@ -17,8 +17,11 @@ import ActionScreen from './components/ActionScreen.vue';
 import RunResult from './components/RunResult.vue';
 import DebugMenu from './components/DebugMenu.vue';
 import AudioControls from './components/AudioControls.vue';
+import { LUTE_THEME } from './audio/audio-config.js';
 import { gameAudio } from './audio/game-audio.js';
 import { createAudioSnapshot, deriveAudioEvents } from './audio/audio-events.js';
+
+if (new URLSearchParams(location.search).get('music') === 'lute') gameAudio.guildTrack = LUTE_THEME;
 
 const debugEnabled = import.meta.env.DEV;
 const state = reactive(createRun({ seed: makeSeed() }));

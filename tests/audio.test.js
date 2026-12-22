@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { ACTION_SFX, MUSIC_TRACKS, SFX_DEFS } from '../src/audio/audio-config.js';
+import { LUTE_THEME, ACTION_SFX, MUSIC_TRACKS, SFX_DEFS } from '../src/audio/audio-config.js';
 import { createAudioSnapshot, deriveAudioEvents } from '../src/audio/audio-events.js';
 import { GameAudio } from '../src/audio/game-audio.js';
 import { CLASS_DEFS, SCENE_DEFS } from '../src/game/config.js';
@@ -232,6 +232,17 @@ test('guild and merchant music play the lute without noise across the whole loop
   assert.ok(tones.some(voice => voice.type === 'lute'));
 });
 
+test('the tavern arrangement lifts the tempo and retains the quieter lute option', () => {
+  assert.ok(MUSIC_TRACKS.guild.tempo > LUTE_THEME.tempo);
+  assert.equal(MUSIC_TRACKS.guild.scale[2], 4);
+  const audio = new GameAudio();
+  const tones = [];
+  audio.tone = voice => tones.push(voice);
+  audio.noise = () => assert.fail('Unexpected ambient noise');
+  for (let i = 0; i < 64; i++) audio.scheduleMusicStep(LUTE_THEME, i, i, 30 / LUTE_THEME.tempo);
+  assert.ok(tones.some(v => v.type === 'lute'));
+});
+
 test('each arrangement schedules finite voices and recovers from a stalled clock', () => {
   const audio = new GameAudio();
   const voices = [];
@@ -252,4 +263,36 @@ test('each arrangement schedules finite voices and recovers from a stalled clock
   assert.ok(voices.some(v => v.type === 'choir'));
   assert.ok(voices.every(v => v.time >= 100));
   assert.equal(audio.musicStep, 1);
+});
+
+test('debug previews isolate boss music and effects without replacing the live scene', () => {
+  const audio = new GameAudio();
+  const voices = [];
+  audio.tone = audio.noise = v => voices.push(v);
+  audio.startMusic = () => {
+    audio.musicTimer = 1;
+    audio.musicStep = 0;
+    audio.nextNoteTime = 0;
+    audio.scheduleMusic();
+  };
+  audio.syncScene('action', 'forest');
+  assert.equal(audio.previewEffect('hit'), false);
+  audio.context = { currentTime: 0 };
+  assert.ok(audio.previewMusic(MUSIC_TRACKS['dragon-den'], true));
+  assert.ok(voices.some(v => v.type === 'choir'));
+  assert.equal(audio.sceneKey, 'forest');
+  assert.equal(audio.boss, false);
+  assert.equal(audio.playSfx('damage'), false);
+  assert.ok(audio.previewEffect('hit'));
+  assert.ok(audio.previewEffect('hit'));
+  assert.equal(audio.musicTimer, null);
+  assert.equal(audio.sfxCount, 2);
+  voices.length = 0;
+  audio.endPreview();
+  assert.ok(voices.length && !voices.some(v => v.type === 'choir'));
+  assert.equal(audio.sceneKey, 'forest');
+  assert.ok(audio.playSfx('hit'));
+  audio.enabled = false;
+  assert.equal(audio.previewMusic(LUTE_THEME), false);
+  assert.equal(audio.previewEffect('damage'), false);
 });

@@ -1,4 +1,4 @@
-import { ACTION_SFX, BOSS_CHANT, MUSIC_TRACKS, SFX_DEFS } from './audio-config.js';
+import { ACTION_SFX, BOSS_CHANT, LUTE_THEME, MUSIC_TRACKS, SFX_DEFS } from './audio-config.js';
 
 const SFX_MIN_INTERVAL = Object.freeze({
   hit: 0.16,
@@ -26,7 +26,9 @@ export class GameAudio {
     this.sfxGain = null;
     this.noiseBuffer = null;
     this.sceneKey = 'guild';
+    this.guildTrack = MUSIC_TRACKS.guild;
     this.boss = false;
+    this.preview = null;
     this.waves = {};
     this.musicTimer = null;
     this.musicStep = 0;
@@ -141,10 +143,34 @@ export class GameAudio {
     if (this.enabled && this.context) this.startMusic(key);
   }
 
+  previewMusic(track, boss = false) {
+    if (!this.enabled || !this.context) return false;
+    this.preview = { track, boss };
+    this.stopNodes(this.sfxNodes);
+    this.startMusic(this.sceneKey);
+    return true;
+  }
+
+  previewEffect(name) {
+    if (!this.enabled || !this.context || !Object.hasOwn(SFX_DEFS, name)) return false;
+    this.preview = { effect: name };
+    this.stopMusic();
+    this.stopNodes(this.sfxNodes);
+    return this.playSfx(name, true);
+  }
+
+  endPreview() {
+    if (!this.preview) return;
+    this.preview = null;
+    this.stopNodes(this.sfxNodes);
+    if (this.enabled && this.context) this.startMusic(this.sceneKey);
+  }
+
   startMusic(key) {
     this.stopMusic();
     if (!this.enabled || !this.context || !MUSIC_TRACKS[key]) return;
     this.sceneKey = key;
+    if (this.preview?.effect) return;
     this.musicStep = 0;
     this.nextNoteTime = this.context.currentTime + 0.06;
     this.musicTimer = window.setInterval(() => this.scheduleMusic(), 50);
@@ -178,19 +204,20 @@ export class GameAudio {
 
   scheduleMusic() {
     if (!this.enabled || !this.context || this.musicTimer === null) return;
-    const track = MUSIC_TRACKS[this.sceneKey] || MUSIC_TRACKS.guild;
-    const stepDuration = 30 / (track.tempo + (this.boss ? 14 : 0));
+    const track = this.preview?.track ?? (this.sceneKey === 'guild' ? this.guildTrack : MUSIC_TRACKS[this.sceneKey]);
+    const boss = this.preview?.boss ?? this.boss;
+    const stepDuration = 30 / (track.tempo + (boss ? 14 : 0));
     // A throttled tab must never replay a backlog of voices at once.
     if (this.nextNoteTime < this.context.currentTime) this.nextNoteTime = this.context.currentTime + 0.01;
     while (this.nextNoteTime < this.context.currentTime + 0.18) {
-      this.scheduleMusicStep(track, this.musicStep, this.nextNoteTime, stepDuration);
+      this.scheduleMusicStep(track, this.musicStep, this.nextNoteTime, stepDuration, boss);
       this.nextNoteTime += stepDuration;
       this.musicStep = (this.musicStep + 1) % 64;
     }
   }
 
-  scheduleMusicStep(track, step, time, beat) {
-    const guild = track === MUSIC_TRACKS.guild;
+  scheduleMusicStep(track, step, time, beat, boss = this.boss) {
+    const guild = track === LUTE_THEME;
     const defeat = track === MUSIC_TRACKS.defeat;
     const battle = !guild && !defeat && track !== MUSIC_TRACKS.victory;
     const bar = Math.floor(step / 8);
@@ -201,17 +228,36 @@ export class GameAudio {
         duration: beat * length, gain, type, attack });
     };
     if (step === 0) this.musicLoops++;
+    if (track === MUSIC_TRACKS.guild) {
+      const root = track.bass[bar];
+      const note = track.lead[step];
+      // Slightly late offbeats and a plucked fifth keep the rhythm light.
+      if (pulse % 2) voice.time += beat * 0.1;
+      if (pulse === 0 || pulse === 4) {
+        play(root + (pulse === 4 ? 4 : 0), -1, 3.2, 0.103, 'triangle', 0.024);
+      }
+      if (pulse === 2 || pulse === 6) {
+        play(root + 2, 0, 1.65, 0.037, 'lute');
+        play(root + 4, 0, 1.7, 0.033, 'lute');
+      }
+      if (note !== null) {
+        play(note, 1, track.lead[step + 1] === null ? 3.3 : 1.85, pulse % 2 ? 0.068 : 0.092, 'lute');
+      }
+      if (bar >= 4 && pulse === 0) play(root + 4, 0, 6, 0.032, 'strings', 0.21);
+      if (bar === 7 && pulse === 4) play(4, 0, 3, 0.047, 'lute');
+      return;
+    }
     if (defeat && step < 8) return; // Give the bell room to decay.
     const bass = guild ? track.bass[bar] : track.bass[Math.floor(step / 4) % 4];
     if (pulse === 0 || (!guild && pulse === 4)) {
       play(bass, -1, guild ? 8 : 4, track.bassGain * 0.85, track.bassWave === 'sine' ? 'sine' : 'triangle', 0.055);
       play(bass + 4, -1, guild ? 9 : 5, track.droneGain, 'strings', 0.22);
-      if (this.boss) {
+      if (boss) {
         play(bass + 2, 0, 5, 0.054, 'choir', 0.29);
         play(bass + 4, 0, 5, 0.046, 'choir', 0.34, 1.004);
       }
     }
-    const chant = this.boss && bar % 4 < 2;
+    const chant = boss && bar % 4 < 2;
     const melody = chant ? BOSS_CHANT : track.lead;
     const degree = melody[step % melody.length];
     if (degree !== null && (bar !== 7 || pulse < 5)) {
@@ -230,9 +276,9 @@ export class GameAudio {
     if (guild) {
       if (pulse === 3 || pulse === 6) play(bass + 4, 0, 2.8, 0.048, 'lute');
     } else if (battle) {
-      if (pulse === 0 || pulse === 4 || (this.boss && (pulse === 3 || pulse === 6))) {
-        this.tone({ ...voice, frequency: this.boss ? 135 : 156, endFrequency: this.boss ? 44 : 65,
-          duration: 0.32, gain: this.boss ? 0.19 : 0.13, attack: 0.005 });
+      if (pulse === 0 || pulse === 4 || (boss && (pulse === 3 || pulse === 6))) {
+        this.tone({ ...voice, frequency: boss ? 135 : 156, endFrequency: boss ? 44 : 65,
+          duration: 0.32, gain: boss ? 0.19 : 0.13, attack: 0.005 });
       }
       if (pulse === 2 || pulse === 6) play(bass, 0, 1.4, 0.047, 'strings', 0.055);
       if (step % track.percussionStep === 0) {
@@ -306,8 +352,8 @@ export class GameAudio {
     source.stop(end);
   }
 
-  playSfx(name) {
-    if (!this.enabled) return false;
+  playSfx(name, preview = false) {
+    if (!this.enabled || (this.preview && !preview)) return false;
     const context = this.ensureContext();
     const definition = SFX_DEFS[name];
     if (!context || !definition) return false;
@@ -315,9 +361,11 @@ export class GameAudio {
     const now = context.currentTime;
     const attack = ['leader', 'vanguard', 'rogue', 'mender', 'arcanist', 'ranger', 'hit'].includes(name);
     const group = attack ? 'hit' : name;
-    if (now - (this.lastSfxAt[group] ?? -Infinity) < (SFX_MIN_INTERVAL[group] || 0)) return false;
-    if (attack && this.sfxNodes.size >= 6) return false;
-    this.lastSfxAt[group] = now;
+    if (!preview) {
+      if (now - (this.lastSfxAt[group] ?? -Infinity) < (SFX_MIN_INTERVAL[group] || 0)) return false;
+      if (attack && this.sfxNodes.size >= 6) return false;
+      this.lastSfxAt[group] = now;
+    }
     for (const event of definition) {
       const options = { ...event, time: now + 0.005 + (event.delay || 0), channel: 'sfx' };
       if (event.kind === 'noise') this.noise(options);
@@ -354,6 +402,7 @@ export class GameAudio {
   }
 
   destroy() {
+    this.preview = null;
     this.enabled = false;
     this.stopMusic();
     this.stopNodes(this.sfxNodes);

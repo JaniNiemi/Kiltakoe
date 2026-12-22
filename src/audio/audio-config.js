@@ -33,11 +33,27 @@ function track(options) {
   });
 }
 
+export const LUTE_THEME = track({
+  tempo: 72, root: 50, percussionStep: 0,
+  lead: GUILD_AIR.flat(),
+  bass: [0, -2, -1, 0, 0, -2, -3, 0],
+});
+
 export const MUSIC_TRACKS = Object.freeze({
+  // Back by the Hearth. A light D major dance with a quieter answering phrase.
   guild: track({
-    tempo: 72, root: 50, bassWave: 'sine', percussionStep: 0,
-    lead: GUILD_AIR.flat(),
-    bass: [0, -2, -1, 0, 0, -2, -3, 0],
+    tempo: 104, root: 50, scale: MAJOR, percussionStep: 0,
+    lead: [
+      2, null, 4, 5, 4, null, 2, 1,
+      0, null, 3, null, 5, 4, 3, null,
+      2, null, 4, 2, 7, null, 6, 5,
+      4, null, 1, null, null, null, 1, 2,
+      5, null, 7, 8, 9, null, 7, null,
+      5, 4, 3, null, 2, null, 0, null,
+      1, null, 2, 3, 4, null, 1, null,
+      2, 1, 0, null, null, null, null, null,
+    ],
+    bass: [0, -4, 0, -3, -2, -4, -3, 0],
   }),
   victory: track({
     tempo: 100, root: 50, scale: MAJOR, leadWave: 'triangle', bassWave: 'triangle',
