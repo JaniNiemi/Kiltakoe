@@ -69,7 +69,7 @@ The intended appeal is the combination of moment-to-moment survival, party compo
 
 ### Presentation trial · pending owner review
 
-A small, hideable room shows the current party at a shared table during guild visits. Fame adds keepsakes on the mantel. A brighter tavern arrangement accompanies the visit, with the old lute theme available through `?music=lute`. The trial adds no progression or ownership mechanics. Review visual density and the mood of the music before adopting either permanently.
+All guild tabs share one full-screen tavern to keep the party visible across activities. Roster and Merchant use wider panels to fit full inventories. Dojo adapts to party size. The sword in the header hides the scene for comparison. Fame adds keepsakes on the mantel. A brighter tavern arrangement accompanies the visit, with the old lute theme available through `?music=lute`. The trial adds no progression or ownership mechanics. Review visual density and the mood of the music before adopting either permanently.
 
 ## 3. Target core loop
 
@@ -326,3 +326,4 @@ The approved preset is sufficient for the first vertical slice. The next design 
 - D-29 revision. Added fame for tier testing and isolated previews of all effects and music, including the three final boss arrangements. This allows listening without completing a run. Resume, closing the panel and phase changes end the preview. The global mute applies throughout.
 - D-29 revision. Removed the permanent Debug tab to keep the game interface clear. F3 toggles the panel even while preview controls have focus.
 - Main menu (D-39). The title screen and terminal restart call `requestNewGame()` in `App.vue`. The app holds only a menu phase before the first start. A future selection screen can be inserted here before dispatching `newRun`, so the initial party and board are generated only once. The existing contract-driven story and boss selection remain in effect.
+- Quest board presentation trial. Fade the title into the tavern, reuse its moonlit valley through the window and keep animation away from contract text. Reduced motion skips the fade and idle motion. Quest selection, rewards, reroll pricing and the central Start Quest control are unchanged.

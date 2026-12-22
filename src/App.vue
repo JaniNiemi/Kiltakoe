@@ -2,8 +2,10 @@
 import PixelArt from './components/PixelArt.vue';
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { act } from './game/engine.js';
+import PartyRoom from './components/PartyRoom.vue';
 import MainMenu from './components/MainMenu.vue';
 import {
+  fameTierFor,
   partyCapForLevel,
   playerLevelForXp,
   rerollCost,
@@ -27,6 +29,7 @@ const debugEnabled = import.meta.env.DEV;
 const state = reactive({ phase: 'menu' });
 const activeTab = ref('quests');
 const roomVisible = ref(true);
+const tavern = computed(() => state.phase === 'guild' && roomVisible.value);
 const noticeTone = ref('');
 let previousAudioSnapshot = null;
 
@@ -83,9 +86,10 @@ function startSelectedQuest() {
 </script>
 
 <template>
-  <main class="game-shell" :class="`phase-${state.phase}`">
+  <main class="game-shell" :class="['phase-' + state.phase, { tavern, 'dense-hub': activeTab === 'roster' || activeTab === 'merchant' }]">
+    <PartyRoom v-if="tavern" full class="tavern-scene" :party="state.party" :tier="fameTierFor(state.fame)" />
     <GuildHeader v-if="state.phase === 'guild' || state.phase === 'action'" :state="state"
-      :room-visible="roomVisible" @toggle-room="roomVisible = !roomVisible" />
+      :tavern="tavern" :room-visible="roomVisible" @toggle-room="roomVisible = !roomVisible" />
 
     <div
       v-if="state.phase === 'guild'"
@@ -98,7 +102,9 @@ function startSelectedQuest() {
       <span>{{ statusMessage }}</span>
     </div>
 
-    <MainMenu v-if="state.phase === 'menu'" @new-game="requestNewGame" />
+    <Transition name="arrival">
+      <MainMenu v-if="state.phase === 'menu'" @new-game="requestNewGame" />
+    </Transition>
     <template v-if="state.phase === 'guild'">
       <nav class="hub-tabs" aria-label="Guild hub">
         <div class="hub-tab-group hub-tab-group-left" role="tablist" aria-label="Quest and party sections">

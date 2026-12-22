@@ -12,6 +12,7 @@ import {
 
 const props = defineProps({
   roomVisible: Boolean,
+  tavern: Boolean,
   state: { type: Object, required: true },
 });
 
@@ -43,8 +44,9 @@ const isFinalBoss = computed(() => totalQuests.value > 0 && questIndex.value >= 
   <header class="guild-header">
     <button v-if="state.phase === 'guild'" type="button" class="room-toggle"
       :aria-pressed="roomVisible" aria-label="Party room"
-      :title="roomVisible ? 'Hide party room' : 'Show party room'" @click="$emit('toggleRoom')">
-      <PartyRoom v-if="roomVisible" :party="state.party" :tier="fameTierFor(state.fame)" />
+      :title="tavern ? 'Hide tavern' : roomVisible ? 'Hide party room' : 'Show party room'" @click="$emit('toggleRoom')">
+      <PixelArt v-if="tavern" icon="weapon" color="#ffca70" class="brand-sigil" />
+      <PartyRoom v-else-if="roomVisible" :party="state.party" :tier="fameTierFor(state.fame)" />
       <span v-else class="brand-block">
         <PixelArt icon="roster" color="#a63748" class="brand-sigil" />
         <span>Show room</span>

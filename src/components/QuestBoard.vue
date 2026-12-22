@@ -32,7 +32,7 @@ function objectiveFor(quest) {
 </script>
 
 <template>
-  <section class="hub-section pixel-panel quest-board" aria-labelledby="quest-board-title">
+  <section class="hub-section pixel-panel quest-board" :class="{ trio: quests.length === 3 }" aria-labelledby="quest-board-title">
     <div class="section-heading">
       <div>
         <h2 id="quest-board-title">Quest board</h2>

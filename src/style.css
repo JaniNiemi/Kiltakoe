@@ -1330,3 +1330,135 @@ button:disabled { opacity: .63; }
   .action-heading { flex-wrap: wrap; }
   .reward-breakdown { grid-template-columns: 1fr; }
 }
+
+/* Quest-board trial. Keep the animated edges clear of text and controls. */
+.tavern { isolation: isolate; }
+.tavern-scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
+  z-index: -1;
+}
+.tavern .guild-header, .tavern .hub-tabs {
+  background: #130f1bee;
+  border: 1px solid #845034;
+  box-shadow: inset 0 2px #442735, 0 3px #100914;
+}
+.tavern .guild-header { padding: 6px 16px; }
+.tavern .room-toggle { border-color: transparent; background: transparent; }
+.tavern .room-toggle:hover { border-color: var(--gold); }
+.tavern .room-toggle .brand-sigil { width: 42px; height: 42px; }
+.tavern .guild-header .room-brand { display: flex; margin-right: auto; }
+.tavern .hub-tab.active, .tavern .start-quest-button:enabled,
+.tavern .hub-section .pixel-button.primary:enabled {
+  background: linear-gradient(#812f3c 50%, #622037 50%);
+  color: #fff0bd;
+  border-color: #dfab63;
+  box-shadow: inset 0 0 0 2px #431528;
+}
+.tavern .hub-tab { font-family: Georgia, serif; }
+.tavern .start-quest-button:enabled:hover { background: #933445; }
+.tavern .status-notice:has(.notice-icon) {
+  align-self: center;
+  background: #100d1bf5;
+  padding: 3px 14px;
+  border: 1px solid #75482e;
+}
+.tavern .quest-board {
+  width: min(100%, 840px);
+  flex: none;
+  margin: auto;
+}
+.tavern .hub-section {
+  background: linear-gradient(125deg, #281b28, #18131f 70%);
+  border: 3px solid #ab7042;
+  box-shadow: 0 0 0 3px #351920, 0 0 0 5px #140b16, inset 0 0 0 3px #492331, 0 10px 0 #110916ab;
+}
+.tavern .hub-section::before, .tavern .hub-section::after {
+  width: 9px;
+  height: 9px;
+  background: #ffce7e;
+  box-shadow: 0 0 0 2px #683820;
+}
+.tavern .hub-section .section-heading, .tavern .board-footer { border-color: #664034; }
+
+.tavern :is(.companion-selector, .companion-workspace, .inventory-workspace, .shop-workspace, .merchant-inventory) {
+  background: #160f1b;
+  border-color: #664034;
+}
+.tavern :is(.companion-card, .hire-card, .dojo-card, .item-card) {
+  background: linear-gradient(125deg, #32212e, #201723);
+  border-inline-color: #704537;
+  border-bottom-color: #704537;
+}
+.tavern .hub-section .pixel-button.primary:enabled:hover { background: #933445; }
+
+.tavern .roster-inventory-item .pixel-art { width: clamp(26px, 3.6vh, 36px); }
+.tavern .companion-workspace, .tavern .inventory-workspace { gap: 4px; padding: 6px; }
+.tavern .equipped-detail { min-height: 20px; }
+.tavern .equipment-slot .pixel-art { width: clamp(30px, 4.2vh, 42px); }
+.tavern .inventory-detail { gap: 4px; padding-top: 4px; }
+.tavern .inventory-workspace-header p { margin: 0; }
+.tavern .inventory-detail small { font-size: 13px; line-height: 1.2; }
+.tavern .companion-card { padding: 4px; }
+.tavern .companion-card .portrait { width: 40px; height: 40px; }
+.tavern .stat-cell { padding-block: 3px; }
+.tavern .quest-grid { padding: 0; gap: clamp(10px, 1.15vw, 22px); }
+.tavern .quest-card { border-color: #865335; background: #241a26; --inset: 12px; }
+.tavern .quest-card:is(:hover, .selected) { border-color: #efb964; background: #37202b; }
+.tavern .quest-card h3 { font-size: clamp(18px, 1.5vw, 23px); }
+.tavern .quest-board.trio h3 { font-size: clamp(17px, 1.45vw, 21px); }
+.tavern .quest-board.trio .quest-card-header { font-size: clamp(10px, 0.9vw, 12px); }
+.tavern .quest-select-button:not(.primary), .tavern .section-actions button {
+  background: linear-gradient(#48303a 50%, #39232e 50%);
+  border-color: #9c6846;
+}
+.tavern .quest-select-button:not(.primary):hover,
+.tavern .section-actions button:enabled:hover { border-color: var(--gold); color: var(--gold); }
+@media (min-width: 961px) and (min-height: 661px) {
+  .tavern .hub-content { margin-bottom: 14vh; }
+  .tavern.dense-hub .hub-content { margin-bottom: clamp(44px, 100vh - 681px, 15vh); }
+  .tavern.dense-hub .status-notice { position: fixed; bottom: 5px; max-width: 62vw; z-index: 2; }
+  .tavern.dense-hub .hub-section { padding: 10px; gap: 7px; }
+  .tavern .hub-section:has(.dojo-list) { margin: auto; max-width: 820px; }
+  .tavern .hub-section:has(.dojo-card:nth-child(4)) { max-width: 1160px; }
+  .tavern .dojo-card { gap: 10px; padding: 12px 8px; }
+  .tavern .dojo-card .portrait { width: min(10vh, 100px); }
+  .tavern .quest-board { width: min(68vw, 840px); }
+  .tavern .quest-board.trio { width: min(78vw, 1120px); }
+  .tavern .quest-board .landscape { max-height: 15vh; object-fit: cover; }
+}
+@media (min-width: 961px) and (max-height: 820px) {
+  .tavern { gap: 7px; padding-block: 8px; }
+  .tavern .guild-header { padding-block: 3px; }
+  .tavern .hub-tabs { padding: 2px; }
+  .tavern .quest-board { padding: 12px 15px; gap: 9px; }
+  .tavern .hub-section .section-heading { padding-bottom: 6px; }
+  .tavern .hub-section .section-heading h2 { font-size: 25px; }
+  .tavern .quest-card { --inset: 9px; }
+  .tavern .reward-range { padding: 6px 0; }
+  .tavern .quest-card .quest-select-button { min-height: 34px; }
+  .tavern .quest-card h3 .pixel-art { width: 30px; height: 30px; }
+  .tavern .board-footer { padding-top: 5px; }
+}
+@media (min-width: 961px) and (max-width: 1150px) {
+  .tavern .quest-board.trio { width: 81vw; }
+  .tavern .tier { gap: 3px; }
+  .tavern .tier i { width: 5px; height: 5px; }
+  .tavern .quest-card-header { font-size: 11px; }
+  .tavern .quest-card { --inset: 8px; }
+  .tavern .quest-path { gap: 8px; }
+  .tavern .board-footer { font-size: 13px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arrival-leave-active {
+    z-index: 70;
+    transition: opacity 480ms 340ms ease-out;
+  }
+  .arrival-leave-active .title-content { pointer-events: none; transition: opacity 220ms; }
+  .arrival-leave-active > canvas { transition: opacity 360ms ease-in; }
+  .arrival-leave-to, .arrival-leave-to .title-content, .arrival-leave-to > canvas { opacity: 0; }
+}

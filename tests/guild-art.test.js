@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CLASS_DEFS, ITEM_SLOT_TYPES, STORY_DEFS } from '../src/game/config.js';
 import { GUILD_ICONS, paintStory } from '../src/render/guild-art.js';
+import { paintTavernLife } from '../src/render/tavern.js';
+import { paintCamp, paintValley } from '../src/render/title-scene.js';
 import { paintRoom, ROOM_HEIGHT, ROOM_WIDTH } from '../src/render/party-room.js';
 import { paintIcon, paintPortrait } from '../src/render/pixel.js';
 
@@ -67,4 +69,36 @@ test('the room reflects each occupied seat including duplicate classes, fame and
   assert.notDeepEqual(render(5, 4), render(5));
   assert.notDeepEqual(render(5, 1, 5), render(5));
   assert.deepEqual(render(2), render(2));
+});
+
+test('title art stays on the pixel grid and animates the camp separately', () => {
+  assert.deepEqual(record(paintValley), record(paintValley));
+  const first = record(ctx => paintCamp(ctx, 0));
+  const next = record(ctx => paintCamp(ctx, 1));
+  assert.notDeepEqual(first, next);
+  assert.deepEqual(first, record(ctx => paintCamp(ctx, 32)));
+});
+
+test('tavern animates the hearth and reflects the seated party without changing it', () => {
+  const party = Object.freeze(['leader', 'mender', 'vanguard', 'ranger', 'rogue'].map(classId => Object.freeze({ classId })));
+  const render = (members, frame) => record(ctx => {
+    const transforms = [];
+    let x = 0, y = 0, scale = 1;
+    paintTavernLife({
+      save() { transforms.push([x, y, scale]); },
+      restore() { [x, y, scale] = transforms.pop(); },
+      translate(dx, dy) { x += dx; y += dy; },
+      scale(s) { scale = s; },
+      fillRect(left, top, w, h) {
+        ctx.fillStyle = this.fillStyle;
+        ctx.fillRect(x + left * scale, y + top * scale, w * scale, h * scale);
+      },
+    }, members, frame);
+    assert.equal(transforms.length, 0);
+  });
+  const scene = render(party, 0);
+  assert.ok(scene.every(([x, y, w, h]) => x >= 0 && x + w <= 480 && y >= 0 && y + h <= 270));
+  assert.ok(scene.length > render(party.slice(0, 2), 0).length);
+  assert.notDeepEqual(scene, render(party, 3));
+  assert.deepEqual(scene, render(party, 0));
 });

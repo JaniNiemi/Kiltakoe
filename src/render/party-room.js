@@ -9,7 +9,7 @@ const gold = '#e9a95c';
 const light = '#fff2b0';
 
 // All coordinates are native pixels. The animation clock is independent of the run.
-export function paintRoom(ctx, party, tier, frame) {
+function roomTools(ctx, frame) {
   function box(x, y, w, h, color) {
     ctx.fillStyle = color;
     ctx.fillRect(x, y, w, h);
@@ -22,6 +22,11 @@ export function paintRoom(ctx, party, tier, frame) {
     box(x, y - size, 1, size, light);
   }
 
+  return { box, flame };
+}
+
+export function paintRoom(ctx, party, tier, frame) {
+  const { box, flame } = roomTools(ctx, frame);
   // Stone, exposed beams and the warm edge of the hearth.
   box(0, 0, 144, 40, ink);
   for (let y = 0; y < 30; y += 5) {
@@ -111,6 +116,11 @@ export function paintRoom(ctx, party, tier, frame) {
     box(x - 1, 6, 2, 2, light);
   }
 
+  paintTable(ctx, party, frame);
+}
+
+export function paintTable(ctx, party, frame) {
+  const { box, flame } = roomTools(ctx, frame);
   // Fixed places keep existing guests seated when a recruit joins.
   for (let i = 0; i < party.length; i++) {
     const x = seats[i];

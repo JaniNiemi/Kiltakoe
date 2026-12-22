@@ -90,7 +90,7 @@ onBeforeUnmount(() => {
   border-color: var(--gold);
   color: var(--gold);
 }
-.phase-menu .audio-toggle {
+.phase-menu .audio-toggle, .tavern .audio-toggle {
   top: auto;
   bottom: 4vh;
   left: 4vw;
@@ -98,5 +98,8 @@ onBeforeUnmount(() => {
   min-height: 36px;
   padding: 8px 16px;
   background: #100f20;
+}
+@media (max-height: 860px) {
+  .tavern.dense-hub .audio-toggle { bottom: 6px; left: 2vw; }
 }
 </style>
