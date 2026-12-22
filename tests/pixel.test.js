@@ -360,3 +360,19 @@ test('party hits lean away from facing with anchored feet and a matching flash',
     }
   }
 });
+
+test('enemy projectiles have a dark outline and a bright core over every arena', () => {
+  for (const id of CANONICAL_IDS) {
+    const shots = ['hostile_shot', 'necromancer_bolt', 'dragon_volley', 'cult_volley']
+      .map((kind, i) => makeProjectile(kind, { x: 60 + i * 120, hostile: true, color: PALETTE.danger }));
+    const baseline = renderSignature(makeCombat(id), 0).calls.length;
+    const { calls } = renderSignature(makeCombat(id, { projectiles: shots }), 0);
+    const pixels = calls.slice(baseline);
+    for (const shot of shots) {
+      const nearby = pixels.filter((p) => Math.abs(p.x - shot.x) <= 6 && Math.abs(p.y - shot.y) <= 6);
+      const outline = nearby.find((p) => p.width === 3 && p.color === PALETTE.ink);
+      const highlight = nearby.find((p) => p.width === 1 && p.color === '#fff4d6');
+      assert.ok(outline && highlight && outline.order < highlight.order, id + ' ' + shot.kind);
+    }
+  }
+});

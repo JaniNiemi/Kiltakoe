@@ -93,6 +93,7 @@ function blitCentered(ctx, sprite, palette, x, y, options = {}) {
   const rotation = ((Math.round(numberOr(options.rotation, 0)) % 4) + 4) % 4;
   const centerX = (sprite.width - 1) / 2;
   const centerY = (sprite.height - 1) / 2;
+  const outset = options.outset || 0;
   const override = options.override || null;
   ctx.globalAlpha = alpha;
   for (const pixel of sprite.pixels) {
@@ -102,7 +103,8 @@ function blitCentered(ctx, sprite, palette, x, y, options = {}) {
     else if (rotation === 2) [dx, dy] = [-dx, -dy];
     else if (rotation === 3) [dx, dy] = [dy, -dx];
     ctx.fillStyle = override || palette[pixel.key] || PALETTE.muted;
-    ctx.fillRect(Math.round(x + dx * scale), Math.round(y + dy * scale), scale, scale);
+    ctx.fillRect(Math.round(x + dx * scale) - outset, Math.round(y + dy * scale) - outset,
+      scale + 2 * outset, scale + 2 * outset);
   }
   ctx.globalAlpha = 1;
 }
@@ -831,7 +833,7 @@ function blitSceneMatrix(ctx, sprite, sceneId, x, y, options = {}) {
     const px = flipX ? sprite.width - pixel.x - runWidth : pixel.x;
     const py = flipY ? sprite.height - 1 - pixel.y : pixel.y;
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = palette[pixel.key] || PALETTE.muted;
+    ctx.fillStyle = options.override || palette[pixel.key] || PALETTE.muted;
     ctx.fillRect(Math.round(x + px * scale), Math.round(y + py * scale), runWidth * scale, scale);
   }
   ctx.globalAlpha = 1;
@@ -947,6 +949,13 @@ function drawLandmarks(ctx, scene, sceneId) {
       const x = numberOr(landmark.anchor.x, 0) * TILE;
       const y = numberOr(landmark.anchor.y, 0) * TILE;
       const central = intersectsCentral(x, y, sprite.width * scale, sprite.height * scale);
+      // Cast a crisp offset silhouette below solid scenery, never below floor markings.
+      if (layer === 'object') {
+        blitSceneMatrix(ctx, sprite, sceneId, x + scale, y + scale * 2, {
+          scale, flipX: landmark.flipX, flipY: landmark.flipY,
+          override: scene.palette.landmarkDark, alpha: 0.48 * landmark.alpha,
+        });
+      }
       blitSceneMatrix(ctx, sprite, sceneId, x, y, {
         flipX: !!landmark.flipX,
         flipY: !!landmark.flipY,
@@ -977,6 +986,14 @@ function drawScene(ctx, combat, seconds) {
     }
   }
   drawRegions(ctx, scene, sceneId);
+  // Stepped edge shading stays below all combat cues.
+  for (const inset of [8, 20, 36]) {
+    const shade = scene.palette.landmarkDark;
+    rect(ctx, 0, 0, WIDTH, inset, shade, 0.13);
+    rect(ctx, 0, HEIGHT - inset, WIDTH, inset, shade, 0.13);
+    rect(ctx, 0, 0, inset, HEIGHT, shade, 0.13);
+    rect(ctx, WIDTH - inset, 0, inset, HEIGHT, shade, 0.13);
+  }
   drawLandmarks(ctx, scene, sceneId);
   drawAmbient(ctx, scene, sceneId, seconds);
   rect(ctx, 0, 0, WIDTH, 3, PALETTE.ink, 0.62);
@@ -1252,6 +1269,8 @@ function drawActor(ctx, actor, combat, isParty, index, seconds) {
         }
       }
     }
+    drawLayers(null, 1);
+    if (flash > 0) drawLayers(PALETTE.text, clamp(flash * 7, 0.2, 0.86));
   }
   drawHpBar(ctx, actor, visual, isParty);
 }
@@ -1269,10 +1288,10 @@ function drawActors(ctx, combat, seconds) {
 function projectilePalette(projectile, hostile) {
   const color = projectile.color || (hostile ? PALETTE.danger : PALETTE.magic);
   return {
-    drawLayers(null, 1);
-    if (flash > 0) drawLayers(PALETTE.text, clamp(flash * 7, 0.2, 0.86));
     ...BASE_PALETTE,
     a: color,
+    b: hostile ? color : BASE_PALETTE.b,
+    B: hostile ? BASE_PALETTE.w : BASE_PALETTE.B,
     A: shadeColor(color, 1.3),
     u: color,
     U: shadeColor(color, 1.3),
@@ -1319,7 +1338,10 @@ function drawProjectiles(ctx, combat) {
     const vertical = Math.abs(vy) > Math.abs(vx) * 1.4;
     const rotation = vertical ? (vy >= 0 ? 1 : 3) : (vx < 0 ? 2 : 0);
     const scale = numberOr(projectile.r ?? projectile.radius, 3) >= 7 ? 2 : 1;
-    blitCentered(ctx, sprite, palette, x, y, { scale, rotation, flipX: false, alpha: 0.96 });
+    if (hostile) {
+      blitCentered(ctx, sprite, palette, x, y, { scale, rotation, override: PALETTE.ink, outset: 1 });
+    }
+    blitCentered(ctx, sprite, palette, x, y, { scale, rotation, alpha: 0.96 });
   }
 }
 
@@ -1425,4 +1447,18 @@ export function createPixelRenderer(canvas) {
   }
 
   return { render, destroy };
+}
+
+// Reuse the combat silhouettes and class palettes in the guild.
+export function paintPortrait(ctx, classId) {
+  const palette = CLASS_PALETTES[classId] || CLASS_PALETTES.leader;
+  blit(ctx, PARTY_SPRITES[classId] || PARTY_SPRITES.leader, palette, 1, 1);
+  if (classId === 'vanguard') blit(ctx, VANGUARD_SPEAR_IDLE, palette, 4, 3);
+  if (classId === 'rogue') blit(ctx, ROGUE_BLADES, palette, 1, 1);
+}
+
+export function paintIcon(ctx, rows, color) {
+  blit(ctx, compile(rows), {
+    ...BASE_PALETTE, k: '#090916', c: color, t: shadeColor(color, 0.52), s: '#56607b',
+  }, 0, 0);
 }
