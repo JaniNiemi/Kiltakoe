@@ -1,7 +1,8 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 
-export default defineConfig({
+export default defineConfig(({ command, isPreview }) => ({
+  base: command === 'build' || isPreview ? '/Kiltakoe/' : '/',
   plugins: [vue()],
   server: {
     host: '127.0.0.1',
@@ -10,4 +11,4 @@ export default defineConfig({
   build: {
     target: 'es2022',
   },
-});
+}));

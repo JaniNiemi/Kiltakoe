@@ -11,6 +11,10 @@ npm run dev
 
 Open the local URL printed by Vite. Create a production bundle with `npm run build` and preview it with `npm run preview`.
 
+## GitHub Pages
+
+Pushes to `master` run the tests and publish the built `dist` directory to [Kiltakoe](https://janiniemi.github.io/Kiltakoe/) through GitHub Actions. Keep the Pages source set to GitHub Actions. Production and preview use `/Kiltakoe/` while development runs at `/`.
+
 ## Verify
 
 ```sh
