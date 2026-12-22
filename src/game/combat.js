@@ -14,6 +14,12 @@ import {
   playerQuestXp,
   characterQuestXp,
   deriveCombatStats,
+  STORY_IDS,
+  PERIL,
+  getQuestline,
+  mainQuestsRequired,
+  isMainQuest,
+  perilModifiersFor,
 } from './config.js';
 import {
   randomFloat,
@@ -29,7 +35,6 @@ const DASH_TIME = 0.18;
 const DASH_COOLDOWN = 1.8;
 const DASH_INVULNERABILITY = 0.28;
 const MAX_STEP = 0.05;
-const STORY_IDS = Object.freeze(['dragon', 'necromancer', 'cult']);
 const FORMATION_TEMPLATES = Object.freeze({
   tank: Object.freeze([
     Object.freeze({ forward: 26, side: 0 }),
@@ -175,6 +180,9 @@ export function createCombat(state, quest) {
     objectiveProgress: 0,
     leaderDown: false,
     over: false,
+    perilModifiers: type === 'boss'
+      ? PERIL.MODIFIERS.filter((modifier) => finite(state.peril, 0) >= modifier.threshold).map((modifier) => modifier.name)
+      : [],
   };
   const difficulty = questDifficulty(quest);
 
@@ -219,7 +227,8 @@ function enemyVariant(state, quest) {
 function spawnEnemy(state, combat, kind, position) {
   const quest = combat.quest;
   const difficulty = questDifficulty(quest);
-  const scale = 1 + (difficulty - 1) * 0.22 + state.questIndex * 0.035;
+  const mainProgress = Math.max(0, finite(state.mainProgress, 0));
+  const scale = 1 + (difficulty - 1) * 0.22 + mainProgress * 0.035;
   const bases = {
     grunt: { r: 9, hp: 34, speed: 48, damage: 9, range: 18, interval: 1.05 },
     shooter: { r: 8, hp: 28, speed: 42, damage: 8, range: 145, interval: 1.8 },
@@ -227,6 +236,17 @@ function spawnEnemy(state, combat, kind, position) {
     boss: { r: 25, hp: 520, speed: 38, damage: 20, range: 34, interval: 1.15 },
   };
   const base = bases[kind] || bases.grunt;
+  const bossModified = kind === 'boss' && questType(quest) === 'boss';
+  const multipliers = bossModified ? perilModifiersFor(state.peril) : {
+    hpMultiplier: 1,
+    damageMultiplier: 1,
+    attackSpeedMultiplier: 1,
+    speedMultiplier: 1,
+  };
+  const { hpMultiplier, damageMultiplier, attackSpeedMultiplier, speedMultiplier } = multipliers;
+  const modifierIds = bossModified
+    ? PERIL.MODIFIERS.filter((modifier) => finite(state.peril, 0) >= modifier.threshold).map((modifier) => modifier.name)
+    : [];
   let x = position && Number.isFinite(position.x) ? position.x : 0;
   let y = position && Number.isFinite(position.y) ? position.y : 0;
   if (!position) {
@@ -246,7 +266,7 @@ function spawnEnemy(state, combat, kind, position) {
       y = WORLD.HEIGHT - margin;
     }
   }
-  const maxHp = Math.round(base.hp * scale * (kind === 'boss' ? 1 + state.party.length * 0.12 : 1));
+  const maxHp = Math.round(base.hp * scale * (kind === 'boss' ? 1 + state.party.length * 0.12 : 1) * hpMultiplier);
   const variant = enemyVariant(state, quest);
   const enemy = {
     id: nextId(state, 'enemy'),
@@ -257,13 +277,16 @@ function spawnEnemy(state, combat, kind, position) {
     r: base.r,
     hp: maxHp,
     maxHp,
-    speed: base.speed * (1 + (difficulty - 1) * 0.05),
-    damage: Math.round(base.damage * (1 + (difficulty - 1) * 0.18 + state.questIndex * 0.025) * 10) / 10,
+    speed: base.speed * (1 + (difficulty - 1) * 0.05) * speedMultiplier,
+    damage: Math.round(base.damage * (1 + (difficulty - 1) * 0.18 + mainProgress * 0.025) * damageMultiplier * 10) / 10,
     range: base.range,
+    attackInterval: base.interval / attackSpeedMultiplier,
+    attackSpeed: attackSpeedMultiplier,
+    perilModifiers: modifierIds,
     attackTimer: randomFloat(state.rng, 0.15, 0.65),
     cooldowns: {
-      zone: kind === 'boss' ? 1.8 : 0,
-      volley: kind === 'boss' ? 3.2 : 0,
+      zone: kind === 'boss' ? 1.8 / attackSpeedMultiplier : 0,
+      volley: kind === 'boss' ? 3.2 / attackSpeedMultiplier : 0,
       charge: kind === 'brute' ? randomFloat(state.rng, 1.2, 2.4) : 0,
       windup: 0,
       chargeTime: 0,
@@ -1036,12 +1059,12 @@ function updateEnemies(state, combat, dt) {
       if (current > enemy.range) moveToward(enemy, target.x, target.y, dt, enemy.speed);
       if (current <= enemy.range && enemy.attackTimer <= 0) {
         hurtCombatant(state, combat, target, enemy.damage);
-        enemy.attackTimer = 1.15;
+        enemy.attackTimer = enemy.attackInterval;
       }
       if (enemy.cooldowns.zone <= 0) {
         const radius = enemy.variant === 'dragon' ? 58 : 46;
         addZone(combat, target.x, target.y, radius, 1.1, enemy.damage * 1.15, true);
-        enemy.cooldowns.zone = enemy.variant === 'cult' ? 2.5 : 3.4;
+        enemy.cooldowns.zone = (enemy.variant === 'cult' ? 2.5 : 3.4) / enemy.attackSpeed;
       }
       if (enemy.cooldowns.volley <= 0) {
         if (enemy.variant === 'necromancer') {
@@ -1057,7 +1080,7 @@ function updateEnemies(state, combat, dt) {
         } else {
           addRadialProjectiles(state, combat, enemy, enemy.variant === 'cult' ? 12 : 9, 135, enemy.damage * 0.55, color, `${enemy.variant}_volley`);
         }
-        enemy.cooldowns.volley = 4.2;
+        enemy.cooldowns.volley = 4.2 / enemy.attackSpeed;
       }
     } else if (enemy.kind === 'shooter') {
       if (current > enemy.range * 0.85) moveToward(enemy, target.x, target.y, dt, enemy.speed);
@@ -1212,25 +1235,28 @@ function updateRelics(combat) {
   addEffect(combat, relic.x, relic.y - 10, `RELIC ${combat.collected}/${target}`, PALETTE.gold, 0.8);
 }
 
-function revealStory(state) {
-  const highest = Math.max(...STORY_IDS.map((id) => state.storyWeights[id]));
-  const tied = STORY_IDS.filter((id) => state.storyWeights[id] === highest);
-  state.story = tied.length === 1 ? tied[0] : pick(state.rng, tied);
-  state.storyRevealed = true;
-}
-
-function applyStoryChoice(state, quest) {
-  const index = state.questIndex;
-  if (index < 2 && STORY_IDS.includes(quest.story)) state.storyWeights[quest.story] += 1;
-  if (index === 1 && !state.storyRevealed) revealStory(state);
-}
-
 function syncLeaderDown(combat) {
   const leader = combat.party[0];
   if (!leader || livingCombatant(leader)) return;
   leader.hp = 0;
   leader.down = true;
   combat.leaderDown = true;
+}
+
+function snapshotParty(state, combat) {
+  const roster = new Map((state.party || []).map((actor) => [actor.id, actor]));
+  return combat.party.map((member) => {
+    const actor = roster.get(member.actorId);
+    return {
+      actorId: member.actorId,
+      name: member.name,
+      classId: member.classId,
+      level: actor?.level ?? member.level,
+      down: Boolean(member.down),
+      hp: Math.max(0, finite(member.hp, 0)),
+      maxHp: finite(member.maxHp, 0),
+    };
+  });
 }
 
 function completeQuest(state) {
@@ -1241,6 +1267,10 @@ function completeQuest(state) {
   combat.over = true;
   const quest = combat.quest;
   const finalBoss = questType(quest) === 'boss';
+  const mainContract = !finalBoss && isMainQuest(state, quest);
+  const previousMainProgress = Math.max(0, finite(state.mainProgress, 0));
+  const previousPeril = Math.max(0, finite(state.peril, 0));
+  const questline = getQuestline(state);
   const difficulty = questDifficulty(quest);
   const reward = rollQuestReward(state, quest);
   const oldPlayerLevel = state.playerLevel;
@@ -1261,22 +1291,38 @@ function completeQuest(state) {
     if (actor.level > oldLevel) characterLevels.push({ actorId: actor.id, from: oldLevel, to: actor.level });
   }
 
+  let kingdomFalls = false;
+  let milestone = null;
   if (finalBoss) {
     state.phase = 'victory';
+    state.defeatReason = null;
   } else {
-    applyStoryChoice(state, quest);
-    state.questIndex += 1;
-    state.phase = 'result';
+    state.questIndex = Math.max(0, finite(state.questIndex, 0)) + 1;
+    if (mainContract) {
+      state.mainProgress = Math.min(mainQuestsRequired(state), previousMainProgress + 1);
+      milestone = quest.milestone || questline.milestones?.[state.mainProgress] || null;
+      state.phase = 'result';
+      state.defeatReason = null;
+    } else {
+      state.peril = Math.min(PERIL.MAX, previousPeril + 1);
+      kingdomFalls = state.peril >= PERIL.MAX;
+      state.phase = kingdomFalls ? 'defeat' : 'result';
+      state.defeatReason = kingdomFalls ? 'kingdom-falls' : null;
+    }
   }
   state.rerolls = 0;
   state.selectedQuestId = null;
   const baseGold = finite(reward.baseGold, 0);
   const baseFame = finite(reward.baseFame, 0);
+  const mainProgressAfter = Math.max(0, finite(state.mainProgress, 0));
+  const perilAfter = Math.max(0, finite(state.peril, 0));
   state.lastReward = {
     ...reward,
     questId: quest.id,
     questTitle: quest.title || quest.name || QUEST_TYPE_DEFS[questType(quest)].name,
     finalBoss,
+    contractKind: finalBoss ? 'boss' : mainContract ? 'main' : 'side',
+    ending: finalBoss ? 'hero' : kingdomFalls ? 'kingdom-falls' : 'result',
     leaderDowned,
     gold: reward.gold,
     fame: reward.fame,
@@ -1294,10 +1340,25 @@ function completeQuest(state) {
     partyCapBefore: oldPartyCap,
     characterLevels,
     story: state.story,
+    questlineName: questline.name,
+    mainProgressBefore: previousMainProgress,
+    mainProgressAfter,
+    requiredMain: mainQuestsRequired(state),
+    perilBefore: previousPeril,
+    perilAfter,
+    perilDelta: perilAfter - previousPeril,
+    perilMax: PERIL.MAX,
+    milestone,
+    defeatReason: state.defeatReason || null,
+    heroTitle: finalBoss ? questline.heroTitle : null,
+    epilogue: finalBoss ? questline.epilogue : '',
+    partySnapshot: snapshotParty(state, combat),
   };
   state.message = finalBoss
     ? `Victory! Earned ${reward.gold} gold and ${reward.fame} fame.`
-    : `Quest complete: +${reward.gold} gold, +${reward.fame} fame.`;
+    : kingdomFalls
+      ? 'The kingdom has fallen.'
+      : `Quest complete: +${reward.gold} gold, +${reward.fame} fame.`;
 }
 
 function checkObjective(state, combat) {
@@ -1389,6 +1450,7 @@ function resolveCombatOutcome(state, combat) {
 
   combat.over = true;
   state.phase = 'defeat';
+  state.defeatReason = 'party-wipe';
   state.message = 'The whole party has fallen. The run is over.';
   const leader = combat.party[0];
   if (leader) addEffect(combat, leader.x, leader.y - 20, 'PARTY DOWN', PALETTE.danger, 1.2);

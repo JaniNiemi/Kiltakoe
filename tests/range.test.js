@@ -24,8 +24,9 @@ function startQuest(state, options = {}) {
   const quest = generateQuest(state, {
     type: 'clear',
     difficulty: 1,
-    index: 0,
-    story: 'dragon',
+    index: state.questIndex ?? 0,
+    story: state.story,
+    main: true,
     ...options,
   });
   state.questBoard = [quest];
@@ -42,7 +43,10 @@ function disableParty(combat) {
 }
 
 function preparePartyAttack(classId, distance, options = {}) {
-  const state = createRun({ seed: options.seed || 101 });
+  const state = createRun({ questlineId: options.questlineId || 'dragon', seed: options.seed ?? 101 });
+  state.mainProgress = options.mainProgress ?? 0;
+  state.peril = options.peril ?? 0;
+  state.questIndex = options.questIndex ?? 0;
   const companionClass = classId === 'leader' ? 'vanguard' : classId;
   state.party[1] = makeActor(companionClass, `test-${companionClass}`);
   if (classId === 'leader' && options.leaderRangeBonus) {
@@ -90,7 +94,10 @@ function preparePartyAttack(classId, distance, options = {}) {
 
 function findEnemy(kind) {
   for (let seed = 1; seed <= 200; seed += 1) {
-    const state = createRun({ seed });
+    const state = createRun({ questlineId: 'dragon', seed });
+    state.mainProgress = 0;
+    state.peril = 0;
+    state.questIndex = 0;
     startQuest(state, { finalBoss: kind === 'boss' });
     const enemy = state.combat.enemies.find((entry) => entry.kind === kind);
     if (enemy) return { state, combat: state.combat, enemy };
@@ -234,8 +241,11 @@ test('Ember Slash keeps its independent fixed radius and no effect.r', () => {
 });
 
 test('range changes preserve scene assignment and exact reward behavior', () => {
-  const state = createRun({ seed: 2026 });
-  const quest = generateQuest(state, { type: 'clear', difficulty: 2, index: 0, story: 'necromancer' });
+  const state = createRun({ questlineId: 'dragon', seed: 2026 });
+  state.mainProgress = 0;
+  state.peril = 0;
+  state.questIndex = 0;
+  const quest = generateQuest(state, { type: 'clear', difficulty: 2, index: 0, story: 'necromancer', main: false });
   const rngState = state.rng.state;
   const nextId = state.nextId;
   const rewardSnapshot = JSON.stringify(quest.reward);

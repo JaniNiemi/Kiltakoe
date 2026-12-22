@@ -9,6 +9,7 @@ import {
   partyCapForLevel,
   playerLevelForXp,
   rerollCost,
+  mainQuestsRequired,
 } from './game/config.js';
 import GuildHeader from './components/GuildHeader.vue';
 import QuestBoard from './components/QuestBoard.vue';
@@ -29,6 +30,7 @@ const debugEnabled = import.meta.env.DEV;
 const state = reactive({ phase: 'menu' });
 const activeTab = ref('quests');
 const roomVisible = ref(true);
+const menuView = ref('title');
 const tavern = computed(() => state.phase === 'guild' && roomVisible.value);
 const noticeTone = ref('');
 let previousAudioSnapshot = null;
@@ -59,6 +61,7 @@ const rightTabs = tabs.slice(2);
 const playerLevel = computed(() => state.playerLevel || playerLevelForXp(state.playerXp || 0));
 const partyCap = computed(() => state.partyCap || partyCapForLevel(playerLevel.value));
 const currentRerollCost = computed(() => rerollCost(state.rerolls || 0));
+const requiredMain = computed(() => mainQuestsRequired(state));
 const selectedQuest = computed(() => (
   (state.questBoard || []).find((quest) => quest.id === state.selectedQuestId) || null
 ));
@@ -74,9 +77,15 @@ function dispatch(action, payload = {}) {
   return result;
 }
 
-// Both the title screen and the terminal result enter new-game setup here.
-function requestNewGame() {
-  dispatch('newRun');
+function requestNewGame(payload) {
+  const result = dispatch('newRun', payload);
+  if (result.ok) menuView.value = 'title';
+  return result;
+}
+
+function returnToQuestlineSelection() {
+  menuView.value = 'questlines';
+  return dispatch('questlineSelection');
 }
 
 function startSelectedQuest() {
@@ -103,7 +112,7 @@ function startSelectedQuest() {
     </div>
 
     <Transition name="arrival">
-      <MainMenu v-if="state.phase === 'menu'" @new-game="requestNewGame" />
+      <MainMenu v-if="state.phase === 'menu'" :initial-view="menuView" @new-game="requestNewGame" />
     </Transition>
     <template v-if="state.phase === 'guild'">
       <nav class="hub-tabs" aria-label="Guild hub">
@@ -176,8 +185,10 @@ function startSelectedQuest() {
             :selected-quest-id="state.selectedQuestId || ''"
             :reroll-price="currentRerollCost"
             :gold="state.gold"
-            :quest-index="state.questIndex || 0"
-            :total-quests="state.questsBeforeBoss"
+            :main-story="state.story || ''"
+            :main-progress="state.mainProgress || 0"
+            :required-main="requiredMain"
+            :peril="state.peril || 0"
             @select-quest="dispatch('selectQuest', $event)"
             @reroll-board="dispatch('rerollBoard', $event)"
           />
@@ -246,12 +257,12 @@ function startSelectedQuest() {
       :state="state"
       :phase="state.phase"
       @continue="dispatch('continue', $event)"
-      @new-run="requestNewGame"
+      @new-run="returnToQuestlineSelection"
     />
     <section v-else-if="state.phase !== 'menu'" class="result-shell pixel-panel">
       <h2>Guild phase unavailable</h2>
       <p class="result-subtitle">The run is in an unrecognized phase. Start a new run to continue.</p>
-      <button class="pixel-button primary" type="button" @click="requestNewGame">Begin new run</button>
+      <button class="pixel-button primary" type="button" @click="returnToQuestlineSelection">Choose questline</button>
     </section>
 
     <DebugMenu

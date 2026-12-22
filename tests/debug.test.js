@@ -3,8 +3,17 @@ import assert from 'node:assert/strict';
 
 import { createRun, act, tick } from '../src/game/engine.js';
 import { generateQuest } from '../src/game/generator.js';
-import { fameTierFor } from '../src/game/config.js';
+import {
+  characterQuestXp,
+  fameTierFor,
+  mainQuestsRequired,
+  playerQuestXp,
+} from '../src/game/config.js';
 import { DEBUG_FAME_GRANT, DEBUG_GOLD_GRANT } from '../src/game/debug.js';
+
+function makeRun(options) {
+  return createRun({ questlineId: 'dragon', ...options });
+}
 
 function debug(state, command, payload = {}) {
   return act(state, 'debug', { command, ...payload });
@@ -15,8 +24,9 @@ function startQuest(state, options = {}) {
   const quest = generateQuest(state, {
     type: 'clear',
     difficulty: 1,
-    index: 0,
-    story: 'dragon',
+    index: state.questIndex,
+    main: true,
+    story: state.story,
     ...generatorOptions,
   });
   if (target !== undefined) quest.target = target;
@@ -63,19 +73,22 @@ function hostileProjectile(leader) {
   };
 }
 
-test('debug mode defaults off, validates commands, and resets on a new run', () => {
-  const state = createRun({ seed: 1 });
+test('debug mode defaults off, validates commands, and resets on a valid new run', () => {
+  const state = makeRun({ seed: 1 });
+  const reference = state;
   assert.deepEqual(state.debug, { leaderAI: false, invulnerable: false });
   assert.equal(debug(state, 'notACommand').ok, false);
   assert.equal(debug(state, 'leaderAI', { enabled: true }).ok, true);
   assert.equal(debug(state, 'invulnerable', { enabled: true }).ok, true);
   assert.deepEqual(state.debug, { leaderAI: true, invulnerable: true });
-  assert.equal(act(state, 'newRun', {}).ok, true);
+  assert.equal(act(state, 'newRun', { questlineId: 'necromancer', seed: 1 }).ok, true);
+  assert.equal(state, reference);
+  assert.equal(state.story, 'necromancer');
   assert.deepEqual(state.debug, { leaderAI: false, invulnerable: false });
 });
 
 test('debug gold uses the shared grant, preserves RNG and IDs, and is guild-only', () => {
-  const state = createRun({ seed: 2 });
+  const state = makeRun({ seed: 2 });
   const rngState = state.rng.state;
   const nextId = state.nextId;
   assert.equal(debug(state, 'addGold').ok, true);
@@ -90,7 +103,7 @@ test('debug gold uses the shared grant, preserves RNG and IDs, and is guild-only
 });
 
 test('debug fame advances tiers in the guild without rerolling offers or changing rewards', () => {
-  const state = createRun({ seed: 7 });
+  const state = makeRun({ seed: 7 });
   const before = structuredClone(state);
   assert.ok(debug(state, 'addFame').ok);
   assert.equal(state.fame, before.fame + DEBUG_FAME_GRANT);
@@ -105,19 +118,21 @@ test('debug fame advances tiers in the guild without rerolling offers or changin
   assert.ok(debug(state, 'completeQuest').ok);
   assert.equal(debug(state, 'addFame').ok, false);
   assert.equal(state.fame, fame + quest.reward.fame);
-  assert.ok(act(state, 'newRun').ok);
+  assert.ok(act(state, 'newRun', { questlineId: 'dragon', seed: 7 }).ok);
   assert.equal(state.fame, 0);
+  assert.equal(state.mainProgress, 0);
+  assert.equal(state.peril, 0);
 });
 
 test('combat debug commands are rejected outside an active quest', () => {
-  const state = createRun({ seed: 3 });
+  const state = makeRun({ seed: 3 });
   for (const command of ['reviveParty', 'downLeader', 'defeatEnemies', 'completeQuest']) {
     assert.equal(debug(state, command).ok, false, command);
   }
 });
 
 test('leader AI overrides manual movement only when enabled and consumes no RNG', () => {
-  const manual = createRun({ seed: 4 });
+  const manual = makeRun({ seed: 4 });
   startQuest(manual);
   const manualCombat = quietCombat(manual);
   manualCombat.enemies = [];
@@ -128,7 +143,7 @@ test('leader AI overrides manual movement only when enabled and consumes no RNG'
   tick(manual, 0.05, new Set(['KeyD']));
   assert.ok(manualLeader.x > 240);
 
-  const automated = createRun({ seed: 4 });
+  const automated = makeRun({ seed: 4 });
   startQuest(automated);
   const combat = quietCombat(automated);
   combat.enemies = [];
@@ -147,7 +162,7 @@ test('leader AI overrides manual movement only when enabled and consumes no RNG'
 });
 
 test('leader AI triggers the ordinary defensive dash near an enemy', () => {
-  const state = createRun({ seed: 5 });
+  const state = makeRun({ seed: 5 });
   startQuest(state);
   const combat = quietCombat(state);
   const leader = combat.party[0];
@@ -161,7 +176,7 @@ test('leader AI triggers the ordinary defensive dash near an enemy', () => {
 });
 
 test('leader AI collects initial and delayed relics without keyboard input', () => {
-  const state = createRun({ seed: 6 });
+  const state = makeRun({ seed: 6 });
   const quest = startQuest(state, { type: 'collect', target: 2 });
   const combat = quietCombat(state);
   combat.enemies = [];
@@ -180,7 +195,7 @@ test('leader AI collects initial and delayed relics without keyboard input', () 
 });
 
 test('debug invulnerability blocks party damage only while enabled', () => {
-  const state = createRun({ seed: 7 });
+  const state = makeRun({ seed: 7 });
   startQuest(state);
   const combat = quietCombat(state);
   combat.enemies = [];
@@ -198,7 +213,7 @@ test('debug invulnerability blocks party damage only while enabled', () => {
 });
 
 test('down-leader and revive controls preserve whole-party wipe rules', () => {
-  const state = createRun({ seed: 8 });
+  const state = makeRun({ seed: 8 });
   startQuest(state);
   const combat = quietCombat(state);
   combat.enemies = [];
@@ -212,7 +227,7 @@ test('down-leader and revive controls preserve whole-party wipe rules', () => {
   assert.ok(combat.party.every((member) => !member.down && member.hp === member.maxHp));
   assert.equal(combat.leaderDown, false);
 
-  const solo = createRun({ seed: 9 });
+  const solo = makeRun({ seed: 9 });
   solo.party = [solo.party[0]];
   startQuest(solo);
   quietCombat(solo).enemies = [];
@@ -222,7 +237,7 @@ test('down-leader and revive controls preserve whole-party wipe rules', () => {
 });
 
 test('defeat-enemies uses normal kills and the boss victory path', () => {
-  const state = createRun({ seed: 10 });
+  const state = makeRun({ seed: 10 });
   const quest = startQuest(state, { finalBoss: true });
   const combat = quietCombat(state);
   const living = combat.enemies.filter((enemy) => enemy.hp > 0).length;
@@ -239,32 +254,130 @@ test('defeat-enemies uses normal kills and the boss victory path', () => {
   assert.equal(state.gold, goldBefore + quest.reward.gold);
 });
 
-test('complete-quest debug action pays exact stored rewards once for every objective', () => {
+test('complete-quest debug action pays exact main rewards and XP once for every objective', () => {
   for (const [index, type] of ['clear', 'collect', 'survive', 'boss'].entries()) {
-    const state = createRun({ seed: 20 + index });
-    const quest = startQuest(state, type === 'boss' ? { finalBoss: true } : { type });
+    const state = makeRun({ seed: 20 + index });
+    const finalBoss = type === 'boss';
+    const quest = startQuest(state, finalBoss
+      ? { finalBoss: true, main: true, story: state.story }
+      : { type, main: true, story: state.story });
     quietCombat(state);
     const goldBefore = state.gold;
     const fameBefore = state.fame;
+    const playerXpBefore = state.playerXp;
+    const actorXpBefore = state.party.map((actor) => actor.xp);
+    const questIndexBefore = state.questIndex;
+    const mainProgressBefore = state.mainProgress;
+    const perilBefore = state.peril;
+    const expectedPlayerXp = playerQuestXp(quest.difficulty, finalBoss);
+    const expectedCharacterXp = characterQuestXp(quest.difficulty, finalBoss);
+
     assert.equal(debug(state, 'completeQuest').ok, true, type);
-    assert.equal(state.phase, type === 'boss' ? 'victory' : 'result', type);
+    assert.equal(state.phase, finalBoss ? 'victory' : 'result', type);
     assert.equal(state.lastReward.gold, quest.reward.gold, type);
     assert.equal(state.lastReward.fame, quest.reward.fame, type);
     assert.equal(state.gold, goldBefore + quest.reward.gold, type);
     assert.equal(state.fame, fameBefore + quest.reward.fame, type);
+    assert.equal(state.lastReward.xp, expectedPlayerXp, type);
+    assert.equal(state.lastReward.characterXp, expectedCharacterXp, type);
+    assert.equal(state.playerXp, playerXpBefore + expectedPlayerXp, type);
+    state.party.forEach((actor, actorIndex) => {
+      assert.equal(actor.xp, actorXpBefore[actorIndex] + expectedCharacterXp, `${type} actor ${actorIndex}`);
+    });
 
-    const paidGold = state.gold;
-    const paidFame = state.fame;
+    if (finalBoss) {
+      assert.equal(state.lastReward.contractKind, 'boss', type);
+      assert.equal(state.questIndex, questIndexBefore, type);
+      assert.equal(state.mainProgress, mainProgressBefore, type);
+      assert.equal(state.peril, perilBefore, type);
+    } else {
+      assert.equal(state.lastReward.contractKind, 'main', type);
+      assert.equal(state.questIndex, questIndexBefore + 1, type);
+      assert.equal(state.mainProgress, mainProgressBefore + 1, type);
+      assert.equal(state.peril, perilBefore, type);
+      assert.equal(state.lastReward.perilDelta, 0, type);
+      assert.equal(state.lastReward.requiredMain, mainQuestsRequired(state), type);
+    }
+
+    const paid = {
+      gold: state.gold,
+      fame: state.fame,
+      playerXp: state.playerXp,
+      actorXp: state.party.map((actor) => actor.xp),
+      questIndex: state.questIndex,
+      mainProgress: state.mainProgress,
+      peril: state.peril,
+    };
     assert.equal(debug(state, 'completeQuest').ok, false, `${type} repeated completion`);
-    assert.equal(state.gold, paidGold, type);
-    assert.equal(state.fame, paidFame, type);
+    assert.equal(state.gold, paid.gold, type);
+    assert.equal(state.fame, paid.fame, type);
+    assert.equal(state.playerXp, paid.playerXp, type);
+    assert.deepEqual(state.party.map((actor) => actor.xp), paid.actorXp, type);
+    assert.equal(state.questIndex, paid.questIndex, type);
+    assert.equal(state.mainProgress, paid.mainProgress, type);
+    assert.equal(state.peril, paid.peril, type);
   }
 });
 
-test('leader AI completes a live clear quest without keyboard input', () => {
-  const state = createRun({ seed: 7 });
-  const quest = state.questBoard.find((offer) => offer.type === 'clear');
-  assert.ok(quest, 'seed 7 should offer a clear quest');
+test('complete-quest debug side contracts pay normal rewards and XP once, add Peril, and preserve main progress', () => {
+  const state = makeRun({ seed: 30, questlineId: 'dragon' });
+  state.mainProgress = 2;
+  state.questIndex = 4;
+  state.peril = 2;
+  const quest = startQuest(state, { type: 'clear', main: false, story: 'cult' });
+  quietCombat(state);
+  const goldBefore = state.gold;
+  const fameBefore = state.fame;
+  const playerXpBefore = state.playerXp;
+  const actorXpBefore = state.party.map((actor) => actor.xp);
+  const expectedPlayerXp = playerQuestXp(quest.difficulty, false);
+  const expectedCharacterXp = characterQuestXp(quest.difficulty, false);
+
+  assert.equal(quest.main, false);
+  assert.equal(debug(state, 'completeQuest').ok, true);
+  assert.equal(state.phase, 'result');
+  assert.equal(state.lastReward.contractKind, 'side');
+  assert.equal(state.lastReward.gold, quest.reward.gold);
+  assert.equal(state.lastReward.fame, quest.reward.fame);
+  assert.equal(state.gold, goldBefore + quest.reward.gold);
+  assert.equal(state.fame, fameBefore + quest.reward.fame);
+  assert.equal(state.playerXp, playerXpBefore + expectedPlayerXp);
+  state.party.forEach((actor, index) => {
+    assert.equal(actor.xp, actorXpBefore[index] + expectedCharacterXp);
+  });
+  assert.equal(state.questIndex, 5);
+  assert.equal(state.mainProgress, 2);
+  assert.equal(state.peril, 3);
+  assert.equal(state.lastReward.mainProgressBefore, 2);
+  assert.equal(state.lastReward.mainProgressAfter, 2);
+  assert.equal(state.lastReward.perilBefore, 2);
+  assert.equal(state.lastReward.perilAfter, 3);
+  assert.equal(state.lastReward.perilDelta, 1);
+
+  const paid = {
+    gold: state.gold,
+    fame: state.fame,
+    playerXp: state.playerXp,
+    actorXp: state.party.map((actor) => actor.xp),
+    questIndex: state.questIndex,
+    mainProgress: state.mainProgress,
+    peril: state.peril,
+  };
+  assert.equal(debug(state, 'completeQuest').ok, false);
+  assert.equal(state.gold, paid.gold);
+  assert.equal(state.fame, paid.fame);
+  assert.equal(state.playerXp, paid.playerXp);
+  assert.deepEqual(state.party.map((actor) => actor.xp), paid.actorXp);
+  assert.equal(state.questIndex, paid.questIndex);
+  assert.equal(state.mainProgress, paid.mainProgress);
+  assert.equal(state.peril, paid.peril);
+});
+
+test('leader AI completes a live main clear quest without keyboard input', () => {
+  const state = makeRun({ seed: 4 });
+  const quest = state.questBoard[0];
+  assert.equal(quest.type, 'clear');
+  assert.equal(quest.main, true);
   assert.equal(act(state, 'startQuest', { questId: quest.id }).ok, true);
   assert.equal(debug(state, 'leaderAI', { enabled: true }).ok, true);
 
@@ -276,4 +389,7 @@ test('leader AI completes a live clear quest without keyboard input', () => {
   assert.equal(state.phase, 'result', `AI clear run ended in ${state.phase} after ${steps} steps`);
   assert.ok(state.combat.kills >= quest.target);
   assert.equal(state.lastReward.gold, quest.reward.gold);
+  assert.equal(state.lastReward.contractKind, 'main');
+  assert.equal(state.mainProgress, 1);
+  assert.equal(state.peril, 0);
 });

@@ -2,6 +2,7 @@ import {
   CLASS_DEFS,
   COMPANION_CLASS_IDS,
   BOSS_SCENE_IDS,
+  DEFAULT_STORY_ID,
   DIFFICULTY_NAMES,
   FAME_THRESHOLDS,
   PLAYER_LEVEL_THRESHOLDS,
@@ -13,10 +14,12 @@ import {
   SCENE_DEFS,
   STAT_KEYS,
   STORY_DEFS,
+  STORY_IDS,
   characterQuestXp,
   clamp,
   createEmptyEquipment,
   fameTierFor,
+  getQuestline,
   playerQuestXp,
 } from './config.js';
 import { nextId } from './id.js';
@@ -473,10 +476,51 @@ export function generateShop(state, options = {}) {
   ));
 }
 
-function questDifficulty(rng, options) {
-  return options.difficulty === undefined || options.difficulty === null
-    ? randomInt(rng, 1, 3)
-    : boundedInteger(options.difficulty, 1, 3, 1);
+function storyKey(value) {
+  const key = value && typeof value === 'object' ? value.id : value;
+  return hasOwn(STORY_DEFS, key) ? key : null;
+}
+
+function lockedStory(state) {
+  if (!state || typeof state !== 'object') return null;
+  return storyKey(state.story ?? state.questlineId);
+}
+
+function selectedStory(state, options) {
+  const locked = lockedStory(state);
+  if (locked) return locked;
+  const requested = options.questlineId ?? options.story;
+  return storyKey(requested) || getQuestline(state).id || DEFAULT_STORY_ID;
+}
+
+function mainProgressFor(state) {
+  return Math.max(0, Math.floor(numberOr(state && state.mainProgress, 0)));
+}
+
+function milestoneFor(story, position) {
+  const milestones = STORY_DEFS[story] && STORY_DEFS[story].milestones;
+  const definition = Array.isArray(milestones)
+    ? milestones.find((entry) => entry && (entry.position === position || entry.at === position || entry.quest === position))
+    : milestones && milestones[position];
+  if (!definition) return null;
+  return {
+    position,
+    title: definition.title,
+    description: definition.description,
+  };
+}
+
+function questDifficulty(rng, state, options, main, finalBoss) {
+  if (options.difficulty !== undefined && options.difficulty !== null) {
+    return boundedInteger(options.difficulty, 1, 3, 1);
+  }
+  if (main && !finalBoss) {
+    const requestedLevel = options.playerLevel ?? (state && state.playerLevel) ?? 1;
+    const levelBand = clamp(Math.floor(numberOr(requestedLevel, 1)), 1, 3);
+    // Proposed main-offer tuning: one bounded seeded variation around the band.
+    return clamp(levelBand + randomInt(rng, -1, 1), 1, 3);
+  }
+  return randomInt(rng, 1, 3);
 }
 
 function questIndex(state, options) {
@@ -484,9 +528,15 @@ function questIndex(state, options) {
   return Math.max(0, Math.floor(numberOr(requested, 0)));
 }
 
-function questStory(rng, options) {
-  const requested = typeof options.story === 'object' && options.story ? options.story.id : options.story;
-  return hasOwn(STORY_DEFS, requested) ? requested : pick(rng, Object.keys(STORY_DEFS));
+function questStory(rng, state, options, main, finalBoss) {
+  const selected = selectedStory(state, options);
+  if (main || finalBoss) return selected;
+  const requested = storyKey(options.story);
+  if (requested && requested !== selected) return requested;
+  const pool = STORY_IDS.filter((id) => id !== selected);
+  // The initial content has three lines; the fallback keeps future one-line
+  // definitions total without ever inventing a story ID.
+  return pick(rng, pool.length ? pool : [selected]);
 }
 
 function rewardBounds(base) {
@@ -533,7 +583,7 @@ function createQuestReward(state, difficulty, index) {
   };
 }
 
-function questText(type, story, difficulty, finalBoss, target, duration) {
+function questText(type, story, difficulty, finalBoss, target, duration, milestone = null) {
   const typeDef = QUEST_TYPE_DEFS[type];
   const storyDef = STORY_DEFS[story];
   if (finalBoss) {
@@ -545,27 +595,41 @@ function questText(type, story, difficulty, finalBoss, target, duration) {
   const objective = type === 'survive'
     ? `${typeDef.description} Duration: ${duration} seconds.`
     : `${typeDef.description} Target: ${target}.`;
+  const title = `${DIFFICULTY_NAMES[difficulty]} ${typeDef.name} - ${storyDef.name}`;
+  const description = `${objective} Story: ${storyDef.name}.`;
+  if (!milestone) return { title, description };
+  // Milestone flavor is additive: the generated objective amount remains
+  // visible and exactly matches the stored target/duration used by combat.
   return {
-    title: `${DIFFICULTY_NAMES[difficulty]} ${typeDef.name} - ${storyDef.name}`,
-    description: `${objective} Story: ${storyDef.name}.`,
+    title: `${title} - ${milestone.title}`,
+    description: `${description} Milestone: ${milestone.title}. ${milestone.description}`,
   };
 }
 
 export function generateQuest(state, options = {}) {
   const opts = asOptions(options);
   const finalBoss = opts.finalBoss === true;
+  const selected = selectedStory(state, opts);
+  const requestedMain = opts.main === undefined || opts.main === null ? null : Boolean(opts.main);
+  // Generic legacy calls without a flag remain side generation unless they
+  // explicitly name the selected line. Boards always pass an explicit flag.
+  const main = requestedMain === null
+    ? (!finalBoss && storyKey(opts.story) === selected)
+    : requestedMain;
   const requestedType = opts.type ?? opts.questType;
   const type = finalBoss
     ? 'boss'
     : (NORMAL_QUEST_TYPES.includes(requestedType) ? requestedType : pick(state.rng, NORMAL_QUEST_TYPES));
-  const difficulty = questDifficulty(state.rng, opts);
+  const difficulty = questDifficulty(state.rng, state, opts, main, finalBoss);
   const index = questIndex(state, opts);
-  const story = questStory(state.rng, opts);
+  const story = questStory(state.rng, state, opts, main, finalBoss);
   const typeDef = QUEST_TYPE_DEFS[type];
   const requirement = QUEST_REQUIREMENTS_BY_DIFFICULTY[difficulty]?.[type] || {};
   const target = numberOr(requirement.target, numberOr(typeDef.target, 0));
   const duration = numberOr(requirement.duration, numberOr(typeDef.duration, 0));
-  const text = questText(type, story, difficulty, finalBoss, target, duration);
+  const position = mainProgressFor(state) + 1;
+  const milestone = main && !finalBoss ? milestoneFor(story, position) : null;
+  const text = questText(type, story, difficulty, finalBoss, target, duration, milestone);
 
   return {
     id: nextId(state, 'quest'),
@@ -575,6 +639,8 @@ export function generateQuest(state, options = {}) {
     difficulty,
     index,
     story,
+    main,
+    milestone,
     finalBoss,
     target,
     duration,
@@ -588,12 +654,20 @@ export function generateQuestBoard(state, options = {}) {
   const count = requestedCount === undefined || requestedCount === null
     ? randomInt(state.rng, 2, 3)
     : clamp(countOr(requestedCount, 2), 2, 3);
-  const questOptions = { ...opts, finalBoss: false };
-  delete questOptions.count;
-  delete questOptions.offerCount;
+  const selected = selectedStory(state, opts);
+  const questOptions = { ...opts, finalBoss: false, questlineId: selected };
+  for (const key of [
+    'count', 'offerCount', 'story', 'main',
+  ]) delete questOptions[key];
 
-  // Offers for one board share the run index; their types and rewards still vary.
-  return Array.from({ length: count }, () => generateQuest(state, questOptions));
+  // Position zero is always the locked line's main contract. Every later
+  // offer is explicitly a side contract and draws from other lines only.
+  const mainOptions = { ...questOptions, main: true, story: selected };
+  const sideOptions = { ...questOptions, main: false };
+  return [
+    generateQuest(state, mainOptions),
+    ...Array.from({ length: count - 1 }, () => generateQuest(state, sideOptions)),
+  ];
 }
 
 function sceneWeight(value) {
@@ -618,16 +692,18 @@ export function selectQuestScene(state, quest) {
     && String(quest.id).length > 0;
   if (!hasSeed || !hasId) return 'hallway';
 
-  const pickedStory = hasOwn(STORY_DEFS, quest.story) ? quest.story : null;
-  const activeStory = state.storyRevealed === true && hasOwn(STORY_DEFS, state.story)
-    ? state.story
-    : null;
+  const pickedStory = storyKey(quest.story);
+  const hasSelection = ['questlineId', 'story']
+    .some((key) => state[key] !== undefined && state[key] !== null && state[key] !== '');
+  if (hasSelection && !lockedStory(state)) return 'hallway';
+  if (!pickedStory) return 'hallway';
+  // The run's selected line is locked from creation and controls scene weights.
+  const activeStory = getQuestline(state).id;
   if (quest.finalBoss === true || quest.type === 'boss') {
-    return BOSS_SCENE_IDS[pickedStory] || 'hallway';
+    return BOSS_SCENE_IDS[activeStory] || 'hallway';
   }
 
   const difficulty = Number(quest.difficulty);
-  if (!pickedStory || (state.storyRevealed === true && !activeStory)) return 'hallway';
   if (!NORMAL_QUEST_TYPES.includes(quest.type)) return 'hallway';
   if (!Number.isInteger(difficulty) || difficulty < 1 || difficulty > 3) return 'hallway';
 

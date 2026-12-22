@@ -9,11 +9,12 @@ import {
   RARITY_DEFS,
   RUN,
   STORY_DEFS,
+  STORY_IDS,
   BOSS_SCENE_IDS,
   SCENE_DEFS,
   createEmptyEquipment,
 } from '../src/game/config.js';
-import { createRng, randomFloat } from '../src/game/rng.js';
+import { createRng, randomFloat, randomInt } from '../src/game/rng.js';
 import {
   generateAdventurer,
   generateHireOffers,
@@ -29,6 +30,10 @@ function generationState(seed = 42) {
   return { seed, rng: createRng(seed), nextId: 0 };
 }
 
+function questlineState(seed = 42, story = 'dragon', mainProgress = 0, playerLevel = 1) {
+  return { ...generationState(seed), story, mainProgress, playerLevel, questIndex: 0 };
+}
+
 const SCENE_IDS = [
   'sewer', 'cave', 'hallway', 'castle-hallway', 'dragon-den',
   'necromancer-main-room', 'cultist-ritual-room', 'forest', 'graveyard',
@@ -37,7 +42,7 @@ const SCENE_IDS = [
 const SCENE_STORY_IDS = ['dragon', 'necromancer', 'cult'];
 const SCENE_TYPES = ['clear', 'collect', 'survive'];
 
-function sceneState(seed = 123, story = null, storyRevealed = false) {
+function sceneState(seed = 123, story = 'dragon', storyRevealed = false) {
   return { ...generationState(seed), story, storyRevealed };
 }
 
@@ -131,15 +136,24 @@ test('quest requirements and objective text scale with difficulty', () => {
   assert.equal(boss.duration, 0);
 });
 
-test('quest boards contain two or three valid generated quests with exact offer rewards', () => {
-  const state = generationState(99);
+test('quest boards contain one main offer, other-line side offers, and exact rewards', () => {
+  const state = questlineState(99, 'dragon');
   const board = generateQuestBoard(state, { index: 0, playerLevel: 1 });
   assert.ok(board.length === 2 || board.length === 3);
+  assert.equal(board[0].main, true);
+  assert.equal(board[0].story, 'dragon');
+  assert.equal(board.filter((quest) => quest.main).length, 1);
   for (const quest of board) {
     assert.ok(['clear', 'collect', 'survive'].includes(quest.type));
     assert.ok(quest.difficulty >= 1 && quest.difficulty <= 3);
     assert.ok(STORY_DEFS[quest.story]);
+    assert.equal(typeof quest.main, 'boolean');
     assert.equal(quest.finalBoss, false);
+    if (quest !== board[0]) {
+      assert.equal(quest.main, false);
+      assert.notEqual(quest.story, 'dragon');
+      assert.equal(quest.milestone, null);
+    }
     assert.equal(quest.reward.baseGold, Math.round((20 + 15 * quest.difficulty + 2 * quest.index) * RUN.GOLD_REWARD_MULTIPLIER));
     assert.equal(quest.reward.baseFame, 3 + 2 * quest.difficulty);
     assert.ok(quest.reward.goldMin >= 1);
@@ -153,6 +167,8 @@ test('quest boards contain two or three valid generated quests with exact offer 
     assert.ok(quest.reward.fame >= quest.reward.fameMin && quest.reward.fame <= quest.reward.fameMax);
     assert.equal(quest.reward.goldVariance, quest.reward.gold - quest.reward.baseGold);
     assert.equal(quest.reward.fameVariance, quest.reward.fame - quest.reward.baseFame);
+    assert.deepEqual(rollQuestReward(state, quest).gold, quest.reward.gold);
+    assert.deepEqual(rollQuestReward(state, quest).fame, quest.reward.fame);
   }
 });
 
@@ -272,12 +288,14 @@ test('explicit exact legacy rewards remain stored without recalculation', () => 
   assert.equal(state.rng.state, rngState);
 });
 
-test('final boss generation uses the selected story', () => {
-  const state = generationState(5);
-  const quest = generateQuest(state, { index: 5, playerLevel: 3, finalBoss: true, story: 'necromancer' });
+test('final boss generation uses the locked story and no normal milestone', () => {
+  const state = questlineState(5, 'necromancer', 10, 3);
+  const quest = generateQuest(state, { index: 5, playerLevel: 3, finalBoss: true, main: true, story: 'cult' });
   assert.equal(quest.type, 'boss');
   assert.equal(quest.finalBoss, true);
   assert.equal(quest.story, 'necromancer');
+  assert.equal(quest.main, true);
+  assert.equal(quest.milestone, null);
   assert.ok(quest.title.includes(STORY_DEFS.necromancer.antagonist) || quest.description.includes(STORY_DEFS.necromancer.antagonist));
 });
 
@@ -309,7 +327,7 @@ test('scene selection is deterministic and varies across stable quest seeds', ()
   for (const id of variations) assert.ok(SCENE_DEFS[id]);
 });
 
-test('scene selection honors type, tier, picked tag, and revealed active story', () => {
+test('scene selection honors type, tier, picked tag, and the locked active story', () => {
   for (const type of SCENE_TYPES) {
     for (const difficulty of [1, 2, 3]) {
       for (const story of SCENE_STORY_IDS) {
@@ -332,11 +350,12 @@ test('scene selection honors type, tier, picked tag, and revealed active story',
 
   const hiddenDragon = sampleSceneIds(sceneState(777, 'dragon', false), 'story', 'clear', 3, 'cult');
   const hiddenNecromancer = sampleSceneIds(sceneState(777, 'necromancer', false), 'story', 'clear', 3, 'cult');
-  assert.deepEqual(hiddenNecromancer, hiddenDragon, 'unrevealed active story must be ignored');
+  assert.notDeepEqual(hiddenNecromancer, hiddenDragon, 'the locked line applies even when legacy storyRevealed is false');
   const revealedDragon = sampleSceneIds(sceneState(777, 'dragon', true), 'story', 'clear', 3, 'cult');
   const revealedNecromancer = sampleSceneIds(sceneState(777, 'necromancer', true), 'story', 'clear', 3, 'cult');
+  assert.deepEqual(revealedDragon, hiddenDragon, 'storyRevealed must not change scene selection');
+  assert.deepEqual(revealedNecromancer, hiddenNecromancer, 'storyRevealed must not change scene selection');
   assert.notDeepEqual(revealedNecromancer, revealedDragon);
-  assert.notDeepEqual(revealedNecromancer, hiddenNecromancer);
 });
 
 test('all twelve scenes are reachable and final bosses use fixed rooms', () => {
@@ -356,8 +375,9 @@ test('all twelve scenes are reachable and final bosses use fixed rooms', () => {
   }
   for (const story of SCENE_STORY_IDS) {
     for (const seed of [1, 99, 100000]) {
-      const id = selectQuestScene(sceneState(seed), sceneQuest(`boss-${story}`, 'boss', 3, story, true));
-      assert.equal(id, BOSS_SCENE_IDS[story]);
+      const pickedStory = story === 'dragon' ? 'cult' : 'dragon';
+      const id = selectQuestScene(sceneState(seed, story), sceneQuest(`boss-${story}`, 'boss', 3, pickedStory, true));
+      assert.equal(id, BOSS_SCENE_IDS[story], 'the locked line, not the picked tag, chooses the boss room');
       allReachable.add(id);
     }
   }
@@ -453,4 +473,94 @@ test('Common gear gives small positive bonuses and discounts the final price wit
   }
   const ring = generateItem(common, { slot: 'ring', rarity: 'common', levelRequirement: 1, affixes: { might: 1 } });
   assert.equal(ring.price, 16);
+});
+
+test('every board and reroll has exactly one locked-line main offer at position zero', () => {
+  for (const story of STORY_IDS) {
+    const state = questlineState(600 + STORY_IDS.indexOf(story), story, 0, 2);
+    for (let reroll = 0; reroll < 12; reroll += 1) {
+      const board = generateQuestBoard(state, { count: reroll % 2 === 0 ? 2 : 3, index: reroll, story: 'dragon' });
+      assert.equal(board.length, reroll % 2 === 0 ? 2 : 3);
+      assert.equal(board[0].main, true);
+      assert.equal(board[0].story, story);
+      assert.equal(board.filter((quest) => quest.main).length, 1);
+      for (const side of board.slice(1)) {
+        assert.equal(side.main, false);
+        assert.ok(STORY_IDS.includes(side.story));
+        assert.notEqual(side.story, story);
+        assert.equal(side.milestone, null);
+      }
+    }
+  }
+  const first = generateQuestBoard(questlineState(777, 'cult'), { count: 3 });
+  const second = generateQuestBoard(questlineState(777, 'cult'), { count: 3 });
+  assert.deepEqual(first, second);
+});
+
+test('main difficulty uses the seeded level band and side difficulty remains random', () => {
+  for (const playerLevel of [0, 1, 2, 3, 4, 99]) {
+    const seed = 1000 + playerLevel;
+    const state = questlineState(seed, 'dragon', 0, playerLevel);
+    const expectedRng = createRng(seed);
+    const board = generateQuestBoard(state, { count: 2, type: 'clear' });
+    const band = Math.max(1, Math.min(3, Math.floor(playerLevel)));
+    const expected = Math.max(1, Math.min(3, band + randomInt(expectedRng, -1, 1)));
+    assert.equal(board[0].difficulty, expected, `player level ${playerLevel}`);
+  }
+
+  const sideState = questlineState(777, 'dragon', 0, 2);
+  const expectedSideRng = createRng(777);
+  const side = generateQuest(sideState, { type: 'clear', main: false, story: 'cult' });
+  assert.equal(side.difficulty, randomInt(expectedSideRng, 1, 3));
+
+  const variations = new Set();
+  for (let index = 1; index <= 30; index += 1) {
+    const seed = 1000 + index * 7919;
+    const state = questlineState(seed, 'dragon', 0, 2);
+    variations.add(generateQuest(state, { type: 'clear', main: true, story: 'dragon' }).difficulty);
+  }
+  assert.deepEqual([...variations].sort(), [1, 2, 3]);
+});
+
+test('main milestones follow mainProgress and retain objective target and duration text', () => {
+  for (const story of STORY_IDS) {
+    for (const progress of [0, 2, 5, 8, 9]) {
+      const position = progress + 1;
+      const type = position === 3 ? 'survive' : 'clear';
+      const state = questlineState(2000 + progress, story, progress, 2);
+      const quest = generateQuest(state, { type, difficulty: 2, index: 4, main: true, story });
+      assert.equal(quest.main, true);
+      if ([3, 6, 9, 10].includes(position)) {
+        const expected = STORY_DEFS[story].milestones[position];
+        assert.deepEqual(quest.milestone, {
+          position,
+          title: expected.title,
+          description: expected.description,
+        });
+        assert.ok(quest.title.includes(expected.title));
+        assert.ok(quest.description.includes(expected.title));
+        assert.ok(quest.description.includes(expected.description));
+      } else {
+        assert.equal(quest.milestone, null);
+      }
+      if (type === 'survive') assert.ok(quest.description.includes('Duration: 25 seconds.'));
+      else assert.ok(quest.description.includes('Target: 15.'));
+    }
+    const side = generateQuest(questlineState(3000, story, 8, 2), {
+      type: 'clear', difficulty: 2, main: false, story: STORY_IDS.find((id) => id !== story),
+    });
+    assert.equal(side.milestone, null);
+  }
+});
+
+test('side contracts store the same full normal reward as an equivalent main contract', () => {
+  const mainState = questlineState(2024, 'dragon', 0, 2);
+  const sideState = questlineState(2024, 'dragon', 0, 2);
+  const main = generateQuest(mainState, { type: 'clear', difficulty: 2, index: 4, main: true, story: 'dragon' });
+  const side = generateQuest(sideState, { type: 'clear', difficulty: 2, index: 4, main: false, story: 'cult' });
+  assert.deepEqual(side.reward, main.reward);
+  const rngState = sideState.rng.state;
+  assert.equal(rollQuestReward(sideState, side).gold, side.reward.gold);
+  assert.equal(rollQuestReward(sideState, side).fame, side.reward.fame);
+  assert.equal(sideState.rng.state, rngState);
 });

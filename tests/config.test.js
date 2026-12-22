@@ -4,8 +4,10 @@ import assert from 'node:assert/strict';
 import {
   CHARACTER_LEVEL_THRESHOLDS,
   CLASS_DEFS,
+  DEFAULT_STORY_ID,
   EQUIPMENT_SLOTS,
   FAME_THRESHOLDS,
+  PERIL,
   PLAYER_LEVEL_THRESHOLDS,
   BOSS_SCENE_IDS,
   QUEST_REQUIREMENTS_BY_DIFFICULTY,
@@ -14,13 +16,23 @@ import {
   SCENE_DEFS,
   STAT_DEFS,
   STAT_KEYS,
+  STORY_DEFS,
+  STORY_IDS,
+  activePerilModifierNames,
   characterLevelForXp,
   createEmptyEquipment,
   deriveCombatStats,
   dojoCost,
   fameTierFor,
+  getQuestline,
+  isBossUnlocked,
+  isMainQuest,
   itemSellPrice,
+  mainQuestsRequired,
+  nextPerilModifier,
   partyCapForLevel,
+  perilConsequenceFor,
+  perilModifiersFor,
   playerLevelForXp,
   rerollCost,
 } from '../src/game/config.js';
@@ -239,4 +251,81 @@ test('equipment range affixes stack from leader 38 to 57 with +19', () => {
   actor.equipment.ring1 = { affixes: { range: 4 } };
   actor.equipment.ring2 = { affixes: { range: 4 } };
   assert.equal(deriveCombatStats(actor).range, 57);
+});
+
+test('questline definitions are independent, data-driven, and include draft story content', () => {
+  assert.deepEqual(STORY_IDS, ['dragon', 'necromancer', 'cult']);
+  assert.equal(DEFAULT_STORY_ID, 'dragon');
+  assert.equal(new Set(STORY_IDS.map((id) => STORY_DEFS[id].description)).size, STORY_IDS.length);
+  assert.equal(new Set(STORY_IDS.map((id) => STORY_DEFS[id].heroTitle)).size, STORY_IDS.length);
+  for (const id of STORY_IDS) {
+    const definition = STORY_DEFS[id];
+    assert.equal(definition.id, id);
+    assert.equal(definition.requiredQuests, 10);
+    assert.equal(BOSS_SCENE_IDS[id], definition.bossSceneId);
+    assert.ok(definition.description.length > 0);
+    assert.ok(definition.heroTitle.length > 0);
+    assert.ok(definition.epilogue.length > 0);
+    assert.deepEqual(Object.keys(definition.milestones), ['3', '6', '9', '10']);
+    for (const position of [3, 6, 9, 10]) {
+      assert.ok(definition.milestones[position].title.length > 0);
+      assert.ok(definition.milestones[position].description.length > 0);
+      assert.ok(Object.isFrozen(definition.milestones[position]));
+    }
+  }
+});
+
+test('questline helpers use the locked line and separate main progress from total quests', () => {
+  const state = { story: 'necromancer', mainProgress: 9, questIndex: 99 };
+  const snapshot = JSON.stringify(state);
+  assert.equal(getQuestline(state), STORY_DEFS.necromancer);
+  assert.equal(getQuestline({ questlineId: 'cult' }), STORY_DEFS.cult);
+  assert.equal(getQuestline({}), STORY_DEFS[DEFAULT_STORY_ID]);
+  assert.equal(mainQuestsRequired(state), 10);
+  assert.equal(isBossUnlocked(state), false);
+  assert.equal(isBossUnlocked({ ...state, mainProgress: 10 }), true);
+  assert.equal(isBossUnlocked({ story: 'dragon', mainProgress: 0, questIndex: 100 }), false);
+  assert.equal(isMainQuest(state, { story: 'necromancer' }), true);
+  assert.equal(isMainQuest(state, { story: 'dragon' }), false);
+  assert.equal(isMainQuest(state, { story: 'dragon', main: true }), true);
+  assert.equal(isMainQuest(state, { story: 'necromancer', main: false }), false);
+  assert.equal(isMainQuest(state, { story: 'necromancer', finalBoss: true }), false);
+  assert.equal(isMainQuest(state, { story: 'necromancer', finalBoss: true, main: true }), false);
+  assert.equal(JSON.stringify(state), snapshot);
+});
+
+test('Peril modifiers are frozen data, stack at 4 and 8, and expose the next threshold', () => {
+  const neutral = { hpMultiplier: 1, damageMultiplier: 1, attackSpeedMultiplier: 1, speedMultiplier: 1 };
+  assert.equal(PERIL.MAX, 10);
+  assert.ok(Object.isFrozen(PERIL));
+  assert.ok(Object.isFrozen(PERIL.MODIFIERS));
+  assert.deepEqual(PERIL.MODIFIERS.map((modifier) => modifier.id), ['empowered', 'relentless']);
+  assert.deepEqual(PERIL.MODIFIERS.map((modifier) => modifier.name), ['Empowered', 'Relentless']);
+  assert.deepEqual(PERIL.MODIFIERS.map((modifier) => modifier.threshold), [4, 8]);
+  for (const modifier of PERIL.MODIFIERS) assert.ok(Object.isFrozen(modifier));
+  assert.deepEqual(perilModifiersFor(0), neutral);
+  assert.deepEqual(perilModifiersFor(3), neutral);
+  assert.deepEqual(perilModifiersFor(4), { ...neutral, hpMultiplier: 1.25, damageMultiplier: 1.15 });
+  assert.deepEqual(perilModifiersFor(7), { ...neutral, hpMultiplier: 1.25, damageMultiplier: 1.15 });
+  assert.deepEqual(perilModifiersFor(8), {
+    hpMultiplier: 1.25,
+    damageMultiplier: 1.15,
+    attackSpeedMultiplier: 1.2,
+    speedMultiplier: 1.1,
+  });
+  assert.deepEqual(perilModifiersFor(10), perilModifiersFor(8));
+  assert.equal(nextPerilModifier(0).name, 'Empowered');
+  assert.equal(nextPerilModifier(4).name, 'Relentless');
+  assert.equal(nextPerilModifier(8), null);
+  assert.equal(nextPerilModifier(10), null);
+  assert.deepEqual(activePerilModifierNames(0), []);
+  assert.deepEqual(activePerilModifierNames(4), ['Empowered']);
+  assert.deepEqual(activePerilModifierNames(8), ['Empowered', 'Relentless']);
+  assert.equal(perilConsequenceFor(0), '4 Peril: Final boss +25% maximum HP and +15% damage.');
+  assert.equal(perilConsequenceFor(4), '8 Peril: Final boss +20% attack speed and +10% movement speed.');
+  assert.equal(perilConsequenceFor(8), '10 Peril: the kingdom falls.');
+  for (const modifier of PERIL.MODIFIERS) assert.ok(modifier.description.length > 0);
+  const changed = perilModifiersFor(4);
+  changed.hpMultiplier = 99;
+  assert.equal(perilModifiersFor(4).hpMultiplier, 1.25);
 });

@@ -3,10 +3,42 @@ import assert from 'node:assert/strict';
 
 import { createRun, act, tick, getPartyCap, getActorStats } from '../src/game/engine.js';
 import { generateAdventurer, generateItem, generateQuest, selectQuestScene } from '../src/game/generator.js';
-import { BOSS_SCENE_IDS, RUN, dojoCost, rerollCost } from '../src/game/config.js';
+import {
+  BOSS_SCENE_IDS,
+  RUN,
+  STORY_DEFS,
+  STORY_IDS,
+  dojoCost,
+  isBossUnlocked,
+  isMainQuest,
+  mainQuestsRequired,
+  rerollCost,
+} from '../src/game/config.js';
 
-function makeRun(seed = 123) {
-  return createRun({ seed });
+function makeRun(seed = 123, questlineId = 'dragon') {
+  return createRun({ questlineId, seed });
+}
+
+function assertBoardInvariant(state, board = state.questBoard) {
+  assert.ok(board.length === 2 || board.length === 3);
+  assert.equal(board[0].main, true);
+  assert.equal(board[0].story, state.story);
+  assert.equal(board.filter((quest) => quest.main).length, 1);
+  assert.equal(isMainQuest(state, board[0]), true);
+  for (const side of board.slice(1)) {
+    assert.equal(side.main, false);
+    assert.notEqual(side.story, state.story);
+    assert.equal(isMainQuest(state, side), false);
+    assert.equal(side.milestone, null);
+  }
+}
+
+function runSnapshot(state) {
+  const snapshot = structuredClone(state);
+  // Every act call records a revision and message, including rejections.
+  delete snapshot.revision;
+  delete snapshot.message;
+  return snapshot;
 }
 
 function withExactReward(quest, goldVariance, fameVariance) {
@@ -30,8 +62,8 @@ function assertExactPayout(state, quest, goldBefore, fameBefore) {
   assert.equal(state.fame, fameBefore + quest.reward.fame);
 }
 
-test('a new run starts in the guild with the approved resources and generated offers', () => {
-  const state = makeRun();
+test('a new run locks its questline and starts with separate main, total, and Peril progress', () => {
+  const state = makeRun(123, 'necromancer');
   assert.equal(state.phase, 'guild');
   assert.equal(state.gold, 60);
   assert.equal(state.fame, 0);
@@ -39,18 +71,74 @@ test('a new run starts in the guild with the approved resources and generated of
   assert.equal(state.party.length, 2);
   assert.equal(getPartyCap(state), 2);
   assert.equal(state.party[0].classId, 'leader');
-  assert.ok(state.questsBeforeBoss >= 5 && state.questsBeforeBoss <= 8);
-  assert.ok(state.questBoard.length === 2 || state.questBoard.length === 3);
+  assert.equal(state.story, 'necromancer');
+  assert.equal(state.mainProgress, 0);
+  assert.equal(state.questIndex, 0);
+  assert.equal(state.peril, 0);
+  assert.equal(state.defeatReason, null);
+  assert.equal(mainQuestsRequired(state), STORY_DEFS.necromancer.requiredQuests);
+  assert.equal(isBossUnlocked(state), false);
+  assert.equal(state.questsBeforeBoss, undefined);
+  assert.equal(state.storyWeights, undefined);
+  assert.equal(state.storyRevealed, undefined);
+  assertBoardInvariant(state);
   assert.equal(state.hireOffers.length, 3);
   assert.equal(state.shop.length, 4);
   assert.equal(Object.keys(state.party[0].equipment).length, 8);
 });
 
-test('New Game initializes the menu state with one complete fresh run', () => {
+test('New Game creates one complete fresh run from an explicit questline selection', () => {
   const state = { phase: 'menu' };
-  assert.ok(act(state, 'newRun').ok);
-  const expected = createRun({ seed: state.seed });
+  const reference = state;
+  const input = { questlineId: 'cult', seed: 12345 };
+  assert.ok(act(state, 'newRun', input).ok);
+  const expected = createRun(input);
+  assert.equal(state, reference);
   assert.deepEqual(state, { ...expected, revision: 1, message: state.message });
+  assert.equal(state.story, 'cult');
+  assertBoardInvariant(state);
+});
+
+test('createRun rejects missing and invalid questlines before reading a seed or creating RNG', () => {
+  assert.throws(() => createRun(), /Choose a valid main questline/);
+  for (const questlineId of [undefined, '', 'not-a-questline', null]) {
+    let seedReads = 0;
+    const options = {
+      get seed() {
+        seedReads += 1;
+        return 123;
+      },
+    };
+    if (questlineId !== undefined) options.questlineId = questlineId;
+    assert.throws(() => createRun(options), /Choose a valid main questline/);
+    assert.equal(seedReads, 0, `seed was read for ${String(questlineId)}`);
+  }
+});
+
+test('invalid newRun payloads preserve the same run, board, RNG, and IDs', () => {
+  for (const payload of [{}, { questlineId: '' }, { questlineId: 'invalid' }, null]) {
+    const state = makeRun(4242, 'necromancer');
+    const reference = state;
+    const rng = state.rng;
+    const board = state.questBoard;
+    state.gold = 17;
+    state.questIndex = 8;
+    state.mainProgress = 3;
+    state.peril = 2;
+    const before = runSnapshot(state);
+    const revision = state.revision;
+
+    const result = act(state, 'newRun', payload);
+    assert.equal(result.ok, false);
+    assert.match(result.message, /Choose a valid main questline/);
+    assert.equal(state, reference);
+    assert.equal(state.rng, rng);
+    assert.equal(state.questBoard, board);
+    assert.deepEqual(runSnapshot(state), before);
+    assert.equal(state.rng.state, before.rng.state);
+    assert.equal(state.nextId, before.nextId);
+    assert.equal(state.revision, revision + 1);
+  }
 });
 
 test('board and shop rerolls share an escalating hub price', () => {
@@ -68,6 +156,29 @@ test('board and shop rerolls share an escalating hub price', () => {
   assert.equal(state.rerolls, 2);
 });
 
+test('initial, rerolled, and continued boards guarantee exactly one locked-line main offer', () => {
+  for (const [index, questlineId] of STORY_IDS.entries()) {
+    const state = makeRun(5000 + index, questlineId);
+    assertBoardInvariant(state);
+
+    state.gold = 999;
+    for (let reroll = 0; reroll < 3; reroll += 1) {
+      assert.equal(act(state, 'rerollBoard', {}).ok, true);
+      assertBoardInvariant(state);
+      assert.equal(state.story, questlineId);
+    }
+
+    state.phase = 'result';
+    state.mainProgress = 1;
+    state.questIndex = 4;
+    state.lastReward = { leaderDowned: false };
+    assert.equal(act(state, 'continue', {}).ok, true);
+    assert.equal(state.phase, 'guild');
+    assertBoardInvariant(state);
+    assert.equal(state.story, questlineId);
+  }
+});
+
 test('an emptied shop can be rerolled for fresh stock', () => {
   const state = makeRun(457);
   state.shop = [];
@@ -78,12 +189,16 @@ test('an emptied shop can be rerolled for fresh stock', () => {
   assert.equal(state.rerolls, 1);
 });
 
-test('the final boss contract cannot be rerolled into farmable normal quests', () => {
-  const state = makeRun(458);
+test('the final boss contract unlocked by mainProgress cannot be rerolled into farmable normal quests', () => {
+  const state = makeRun(458, 'cult');
   state.phase = 'result';
-  state.questIndex = state.questsBeforeBoss;
+  state.mainProgress = mainQuestsRequired(state);
+  state.questIndex = state.mainProgress + 7;
+  assert.equal(isBossUnlocked(state), true);
   assert.equal(act(state, 'continue', {}).ok, true);
+  assert.equal(state.questBoard.length, 1);
   assert.equal(state.questBoard[0].finalBoss, true);
+  assert.equal(state.questBoard[0].story, 'cult');
   const board = state.questBoard;
   const gold = state.gold;
   const rerolls = state.rerolls;
@@ -154,17 +269,23 @@ test('action mode moves the leader and triggers only the defensive dash input', 
   assert.ok(state.combat.dashCooldown > 0 || state.combat.dashTime > 0);
 });
 
-test('newRun resets the existing state object for Vue reactivity', () => {
-  const state = makeRun(192021);
+test('newRun resets the existing state object for Vue reactivity with a valid payload', () => {
+  const state = makeRun(192021, 'dragon');
   const reference = state;
   state.gold = 0;
   state.questIndex = 4;
-  assert.equal(act(state, 'newRun', {}).ok, true);
+  state.mainProgress = 3;
+  state.peril = 2;
+  assert.equal(act(state, 'newRun', { questlineId: 'cult', seed: 192021 }).ok, true);
   assert.equal(state, reference);
   assert.equal(state.phase, 'guild');
   assert.equal(state.gold, 60);
   assert.equal(state.questIndex, 0);
+  assert.equal(state.mainProgress, 0);
+  assert.equal(state.peril, 0);
+  assert.equal(state.story, 'cult');
   assert.equal(state.party.length, 2);
+  assertBoardInvariant(state);
 });
 
 test('equipment requirements use party level rather than character level', () => {
@@ -182,11 +303,15 @@ test('equipment requirements use party level rather than character level', () =>
   assert.equal(act(state, 'equip', { actorId: actor.id, itemId: chest.id, slotId: 'chest' }).ok, false);
 });
 
-test('quest completion pays exact offer rewards once and shapes story after the first two quests', () => {
-  const state = makeRun(252627);
-  const first = withExactReward(generateQuest(state, { type: 'clear', index: 0, difficulty: 1, story: 'dragon' }), -4, 1);
+test('main and side completion pay exact rewards once and update only their own progression', () => {
+  const state = makeRun(252627, 'dragon');
+  const first = withExactReward(generateQuest(state, {
+    type: 'clear', index: 0, difficulty: 1, main: true, story: 'cult',
+  }), -4, 1);
   assert.equal(first.target, 10);
   assert.match(first.description, /Target: 10\./);
+  assert.equal(first.main, true);
+  assert.equal(first.story, 'dragon', 'the locked line overrides a conflicting main-story fixture');
   state.questBoard = [first];
   let goldBefore = state.gold;
   let fameBefore = state.fame;
@@ -197,7 +322,14 @@ test('quest completion pays exact offer rewards once and shapes story after the 
   assert.equal(state.phase, 'result');
   assert.equal(state.combat.objectiveProgress, first.target);
   assert.equal(state.questIndex, 1);
-  assert.equal(state.storyWeights.dragon, 1);
+  assert.equal(state.mainProgress, 1);
+  assert.equal(state.peril, 0);
+  assert.equal(state.story, 'dragon');
+  assert.equal(state.lastReward.contractKind, 'main');
+  assert.equal(state.lastReward.mainProgressBefore, 0);
+  assert.equal(state.lastReward.mainProgressAfter, 1);
+  assert.equal(state.lastReward.requiredMain, mainQuestsRequired(state));
+  assert.equal(state.lastReward.perilDelta, 0);
   assert.equal(typeof state.lastReward.playerLevel, 'number');
   assert.equal(typeof state.lastReward.playerLevelBefore, 'number');
   assertExactPayout(state, first, goldBefore, fameBefore);
@@ -210,8 +342,13 @@ test('quest completion pays exact offer rewards once and shapes story after the 
   assert.equal(act(state, 'continue', {}).ok, true);
   assert.equal(state.gold, paidGold);
   assert.equal(state.fame, paidFame);
+  assertBoardInvariant(state);
 
-  const second = withExactReward(generateQuest(state, { type: 'clear', index: 1, difficulty: 1, story: 'necromancer' }), 4, -1);
+  const second = withExactReward(generateQuest(state, {
+    type: 'clear', index: 1, difficulty: 1, main: false, story: 'necromancer',
+  }), 4, -1);
+  assert.equal(second.main, false);
+  assert.equal(second.story, 'necromancer');
   state.questBoard = [second];
   goldBefore = state.gold;
   fameBefore = state.fame;
@@ -221,14 +358,63 @@ test('quest completion pays exact offer rewards once and shapes story after the 
   tick(state, 1 / 60, new Set());
   assert.equal(state.phase, 'result');
   assertExactPayout(state, second, goldBefore, fameBefore);
-  assert.equal(state.storyRevealed, true);
-  assert.ok(['dragon', 'necromancer', 'cult'].includes(state.story));
-  assert.equal(Object.values(state.storyWeights).reduce((sum, value) => sum + value, 0), 2);
+  assert.equal(state.questIndex, 2);
+  assert.equal(state.mainProgress, 1);
+  assert.equal(state.peril, 1);
+  assert.equal(state.story, 'dragon');
+  assert.equal(state.lastReward.contractKind, 'side');
+  assert.equal(state.lastReward.mainProgressAfter, 1);
+  assert.equal(state.lastReward.perilBefore, 0);
+  assert.equal(state.lastReward.perilAfter, 1);
+  assert.equal(state.lastReward.perilDelta, 1);
+  assert.equal(isBossUnlocked(state), false);
+
+  const sidePaidGold = state.gold;
+  const sidePaidFame = state.fame;
+  tick(state, 1 / 60, new Set());
+  assert.equal(state.gold, sidePaidGold);
+  assert.equal(state.fame, sidePaidFame);
+  assert.equal(state.peril, 1);
+  assert.equal(act(state, 'continue', {}).ok, true);
+  assert.equal(state.questBoard.some((quest) => quest.finalBoss), false);
+  assertBoardInvariant(state);
+});
+
+test('side contracts never unlock the boss even when total questIndex exceeds the main requirement', () => {
+  const state = makeRun(252629, 'dragon');
+  const required = mainQuestsRequired(state);
+  state.mainProgress = required - 1;
+  state.questIndex = required + 4;
+  const previousQuestIndex = state.questIndex;
+  const side = generateQuest(state, {
+    type: 'clear',
+    index: state.questIndex,
+    difficulty: 1,
+    main: false,
+    story: 'cult',
+  });
+  state.questBoard = [side];
+  assert.equal(act(state, 'startQuest', { questId: side.id }).ok, true);
+  state.combat.kills = side.target;
+  state.combat.enemies = [];
+  tick(state, 1 / 60, new Set());
+
+  assert.equal(state.phase, 'result');
+  assert.equal(state.lastReward.contractKind, 'side');
+  assert.equal(state.questIndex, previousQuestIndex + 1);
+  assert.equal(state.mainProgress, required - 1);
+  assert.equal(state.peril, 1);
+  assert.equal(isBossUnlocked(state), false);
+  assert.equal(act(state, 'continue', {}).ok, true);
+  assert.equal(state.questBoard.some((quest) => quest.finalBoss), false);
+  assertBoardInvariant(state);
 });
 
 test('older reward fixtures use only the deterministic reader base fallback', () => {
   const state = makeRun(252628);
-  const quest = generateQuest(state, { type: 'clear', index: 0, difficulty: 1, story: 'dragon' });
+  const quest = generateQuest(state, {
+    type: 'clear', index: 0, difficulty: 1, main: true, story: 'dragon',
+  });
   for (const key of ['gold', 'fame', 'goldVariance', 'fameVariance']) delete quest.reward[key];
   state.questBoard = [quest];
   const goldBefore = state.gold;
@@ -247,33 +433,49 @@ test('older reward fixtures use only the deterministic reader base fallback', ()
   assert.equal(state.fame, fameBefore + quest.reward.baseFame);
 });
 
-test('the additional final boss pays its exact stored reward once and leads to victory', () => {
-  const state = makeRun(282930);
-  state.questsBeforeBoss = 1;
-  const normal = withExactReward(generateQuest(state, { type: 'clear', index: 0, difficulty: 1, story: 'cult' }), -2, 1);
+test('the mainProgress-gated final boss pays once and leads to locked-line Hero victory', () => {
+  const state = makeRun(282930, 'cult');
+  state.mainProgress = mainQuestsRequired(state) - 1;
+  const normal = withExactReward(generateQuest(state, {
+    type: 'clear', index: 0, difficulty: 1, main: true, story: 'dragon',
+  }), -2, 1);
+  assert.equal(normal.story, 'cult');
   state.questBoard = [normal];
   let goldBefore = state.gold;
   let fameBefore = state.fame;
-  act(state, 'startQuest', { questId: normal.id });
+  assert.equal(act(state, 'startQuest', { questId: normal.id }).ok, true);
   state.combat.kills = normal.target;
   state.combat.enemies = [];
   tick(state, 1 / 60, new Set());
   assertExactPayout(state, normal, goldBefore, fameBefore);
+  assert.equal(state.mainProgress, mainQuestsRequired(state));
+  assert.equal(state.questIndex, 1);
+  assert.equal(state.peril, 0);
+  assert.equal(isBossUnlocked(state), true);
 
   assert.equal(act(state, 'continue', {}).ok, true);
   assert.equal(state.questBoard.length, 1);
   assert.equal(state.questBoard[0].finalBoss, true);
+  assert.equal(state.questBoard[0].main, true);
+  assert.equal(state.questBoard[0].story, 'cult');
   const boss = withExactReward(state.questBoard[0], -3, 2);
   goldBefore = state.gold;
   fameBefore = state.fame;
-  act(state, 'startQuest', { questId: boss.id });
-  assert.equal(state.activeQuest.sceneId, BOSS_SCENE_IDS[boss.story]);
-  assert.equal(state.combat.sceneId, BOSS_SCENE_IDS[boss.story]);
+  assert.equal(act(state, 'startQuest', { questId: boss.id }).ok, true);
+  assert.equal(state.activeQuest.sceneId, BOSS_SCENE_IDS[state.story]);
+  assert.equal(state.combat.sceneId, BOSS_SCENE_IDS[state.story]);
   state.combat.objectiveProgress = 1;
   state.combat.enemies = [];
   tick(state, 1 / 60, new Set());
   assert.equal(state.phase, 'victory');
   assert.equal(state.lastReward.finalBoss, true);
+  assert.equal(state.lastReward.ending, 'hero');
+  assert.equal(state.lastReward.heroTitle, STORY_DEFS.cult.heroTitle);
+  assert.equal(state.lastReward.epilogue, STORY_DEFS.cult.epilogue);
+  assert.equal(state.lastReward.partySnapshot.length, state.party.length);
+  assert.equal(state.questIndex, 1);
+  assert.equal(state.mainProgress, mainQuestsRequired(state));
+  assert.equal(state.peril, 0);
   assertExactPayout(state, boss, goldBefore, fameBefore);
 
   const paidGold = state.gold;
@@ -281,11 +483,49 @@ test('the additional final boss pays its exact stored reward once and leads to v
   tick(state, 1 / 60, new Set());
   assert.equal(state.gold, paidGold);
   assert.equal(state.fame, paidFame);
+  const terminalBoard = state.questBoard;
+  assert.equal(act(state, 'continue', {}).ok, false);
+  assert.equal(state.phase, 'victory');
+  assert.equal(state.questBoard, terminalBoard);
+});
+
+test('questlineSelection returns terminal runs to menu without creating a replacement run', () => {
+  for (const [index, terminalPhase] of ['victory', 'defeat'].entries()) {
+    const state = makeRun(8800 + index, STORY_IDS[index]);
+    const reference = state;
+    state.phase = terminalPhase;
+    state.defeatReason = terminalPhase === 'defeat' ? 'kingdom-falls' : null;
+    state.lastReward = { ending: terminalPhase === 'victory' ? 'hero' : 'kingdom-falls' };
+
+    const result = act(state, 'questlineSelection');
+    assert.equal(result.ok, true);
+    assert.equal(state, reference);
+    assert.equal(state.phase, 'menu');
+    assert.equal(state.revision, 1);
+    assert.equal(state.message, 'Choose a main questline.');
+    assert.deepEqual(Object.keys(state).sort(), ['message', 'phase', 'revision']);
+    assert.equal(state.rng, undefined);
+    assert.equal(state.party, undefined);
+    assert.equal(state.questBoard, undefined);
+    assert.equal(state.story, undefined);
+
+    const questlineId = STORY_IDS[(index + 1) % STORY_IDS.length];
+    assert.equal(act(state, 'newRun', { questlineId, seed: 8900 + index }).ok, true);
+    assert.equal(state, reference);
+    assert.equal(state.phase, 'guild');
+    assert.equal(state.story, questlineId);
+    assert.equal(state.mainProgress, 0);
+    assert.equal(state.peril, 0);
+    assertBoardInvariant(state);
+  }
 });
 
 test('startQuest assigns one stable scene while selection preserves gameplay RNG and exact rewards', () => {
-  const state = makeRun(741852);
-  const quest = withExactReward(generateQuest(state, { type: 'collect', difficulty: 2, index: 0, story: 'necromancer' }), -1, 1);
+  const state = makeRun(741852, 'dragon');
+  const quest = withExactReward(generateQuest(state, {
+    type: 'collect', difficulty: 2, index: 0, main: false, story: 'necromancer',
+  }), -1, 1);
+  assert.equal(quest.main, false);
   state.questBoard = [quest];
   const expectedScene = selectQuestScene(state, quest);
   const rngState = state.rng.state;
@@ -301,9 +541,9 @@ test('startQuest assigns one stable scene while selection preserves gameplay RNG
   assert.equal(state.combat.quest.sceneId, expectedScene);
   assert.equal(JSON.stringify(state.activeQuest.reward), rewardSnapshot);
 
-  state.story = 'dragon';
-  state.storyRevealed = true;
   tick(state, 1 / 60, new Set());
+  assert.equal(state.story, 'dragon');
+  assert.equal(state.storyRevealed, undefined);
   assert.equal(state.activeQuest.sceneId, expectedScene);
   assert.equal(state.combat.sceneId, expectedScene);
   assert.equal(JSON.stringify(state.activeQuest.reward), rewardSnapshot);
@@ -317,32 +557,40 @@ test('startQuest assigns one stable scene while selection preserves gameplay RNG
   assert.equal(state.phase, 'result');
   assert.equal(state.activeQuest.sceneId, expectedScene);
   assert.equal(state.combat.sceneId, expectedScene);
+  assert.equal(state.lastReward.contractKind, 'side');
+  assert.equal(state.mainProgress, 0);
+  assert.equal(state.peril, 1);
   assertExactPayout(state, state.activeQuest, goldBefore, fameBefore);
   assert.equal(JSON.stringify(state.activeQuest.reward), rewardSnapshot);
 
   assert.equal(act(state, 'continue', {}).ok, true);
   assert.equal(state.activeQuest, null);
   assert.equal(state.combat, null);
-  assert.equal(act(state, 'newRun', {}).ok, true);
+  assertBoardInvariant(state);
+  assert.equal(act(state, 'newRun', { questlineId: 'necromancer', seed: 741852 }).ok, true);
   assert.equal(state.phase, 'guild');
+  assert.equal(state.story, 'necromancer');
   assert.equal(state.activeQuest, null);
   assert.equal(state.combat, null);
+  assertBoardInvariant(state);
   assert.ok(state.questBoard.every((offer) => offer.sceneId === undefined));
 });
 
 test('collect quests hide queued relics without changing the original RNG or enemy spawn sequence', () => {
-  const state = makeRun(990077);
-  const quest = generateQuest(state, { type: 'collect', difficulty: 1, index: 0, story: 'dragon' });
+  const state = makeRun(990077, 'dragon');
+  const quest = generateQuest(state, {
+    type: 'collect', difficulty: 1, index: 0, main: true, story: 'dragon',
+  });
   quest.target = 3;
   state.questBoard = [quest];
-  assert.equal(state.rng.state, 413249478);
-  assert.equal(state.nextId, 12);
+  assert.equal(state.rng.state, 1688426035);
+  assert.equal(state.nextId, 13);
   assert.equal(act(state, 'startQuest', { questId: quest.id }).ok, true);
 
   const expectedPositions = [
-    { x: 59.49312332458794, y: 217.36712634190917 },
-    { x: 429.2007127162069, y: 147.3286029836163 },
-    { x: 244.75484318472445, y: 58.002837324514985 },
+    { x: 385.83830067142844, y: 210.4642382110469 },
+    { x: 120.38204930722713, y: 154.54058869043365 },
+    { x: 218.02429846301675, y: 84.27189225470647 },
   ];
   const combat = state.combat;
   assert.equal(combat.relics.length, 1);
@@ -356,20 +604,22 @@ test('collect quests hide queued relics without changing the original RNG or ene
     id, kind, variant, x, y, hp, maxHp, attackTimer,
   }));
   assert.deepEqual(enemySummary, [
-    { id: 'enemy-15', kind: 'brute', variant: 'dragon', x: 389.3074746290222, y: 248, hp: 82, maxHp: 82, attackTimer: 0.42652810700237753 },
-    { id: 'enemy-16', kind: 'grunt', variant: 'dragon', x: 22, y: 155.96199816651642, hp: 34, maxHp: 34, attackTimer: 0.1994457579916343 },
-    { id: 'enemy-17', kind: 'shooter', variant: 'dragon', x: 76.72227784246206, y: 248, hp: 28, maxHp: 28, attackTimer: 0.37758183523546907 },
+    { id: 'enemy-16', kind: 'shooter', variant: 'dragon', x: 458, y: 59.30492180492729, hp: 28, maxHp: 28, attackTimer: 0.5312360806623474 },
+    { id: 'enemy-17', kind: 'grunt', variant: 'dragon', x: 22, y: 36.87114528659731, hp: 34, maxHp: 34, attackTimer: 0.41207861781585964 },
+    { id: 'enemy-18', kind: 'grunt', variant: 'dragon', x: 63.95067389123142, y: 248, hp: 34, maxHp: 34, attackTimer: 0.1871381171280518 },
   ]);
-  assert.equal(state.rng.state, 1954913079);
-  assert.equal(state.nextId, 17);
+  assert.equal(state.rng.state, 319013997);
+  assert.equal(state.nextId, 18);
 });
 
 test('level-unlocked class skills trigger automatically during combat', () => {
   const state = makeRun(313233);
   state.party[0].level = 3;
-  const quest = generateQuest(state, { type: 'clear', index: 0, difficulty: 1, story: 'dragon' });
+  const quest = generateQuest(state, {
+    type: 'clear', index: 0, difficulty: 1, main: true, story: 'dragon',
+  });
   state.questBoard = [quest];
-  act(state, 'startQuest', { questId: quest.id });
+  assert.equal(act(state, 'startQuest', { questId: quest.id }).ok, true);
   const leader = state.combat.party[0];
   const enemy = state.combat.enemies[0];
   enemy.x = leader.x + 8;

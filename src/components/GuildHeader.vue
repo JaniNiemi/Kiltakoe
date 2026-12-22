@@ -3,10 +3,15 @@ import PartyRoom from './PartyRoom.vue';
 import PixelArt from './PixelArt.vue';
 import { computed } from 'vue';
 import {
+  PERIL,
   PLAYER_LEVEL_THRESHOLDS,
   RUN,
-  STORY_DEFS,
+  activePerilModifierNames,
   fameTierFor,
+  getQuestline,
+  isBossUnlocked,
+  mainQuestsRequired,
+  nextPerilModifier,
   partyCapForLevel,
 } from '../game/config.js';
 
@@ -22,22 +27,22 @@ const playerXp = computed(() => props.state.playerXp || 0);
 const partyCap = computed(() => props.state.partyCap || partyCapForLevel(playerLevel.value));
 const partyCount = computed(() => props.state.party?.length || 0);
 const inventoryCount = computed(() => props.state.inventory?.length || 0);
-const storyLabel = computed(() => {
-  if (props.state.story && STORY_DEFS[props.state.story]) return STORY_DEFS[props.state.story].name;
-  const weights = props.state.storyWeights || {};
-  const leading = Object.entries(weights).sort((a, b) => b[1] - a[1])[0];
-  return leading && leading[1] > 0 ? `${STORY_DEFS[leading[0]]?.name || leading[0]} - forming` : 'Story unwritten';
-});
+const storyLabel = computed(() => getQuestline(props.state).name);
 const xpFloor = computed(() => PLAYER_LEVEL_THRESHOLDS[playerLevel.value - 1] || 0);
 const xpCeiling = computed(() => PLAYER_LEVEL_THRESHOLDS[playerLevel.value] ?? xpFloor.value);
 const xpPercent = computed(() => {
   if (xpCeiling.value === xpFloor.value) return 100;
   return Math.max(0, Math.min(100, ((playerXp.value - xpFloor.value) / (xpCeiling.value - xpFloor.value)) * 100));
 });
-const questIndex = computed(() => Math.max(0, Number(props.state.questIndex) || 0));
-const totalQuests = computed(() => Math.max(0, Number(props.state.questsBeforeBoss) || 0));
-const questNumber = computed(() => Math.min(questIndex.value + 1, totalQuests.value));
-const isFinalBoss = computed(() => totalQuests.value > 0 && questIndex.value >= totalQuests.value);
+const mainProgress = computed(() => Math.max(0, Number(props.state.mainProgress) || 0));
+const totalQuests = computed(() => mainQuestsRequired(props.state));
+const isFinalBoss = computed(() => isBossUnlocked(props.state) || props.state.questBoard?.some((quest) => quest.finalBoss));
+const peril = computed(() => Math.max(0, Number(props.state.peril) || 0));
+const activeModifiers = computed(() => activePerilModifierNames(peril.value));
+const nextPerilLabel = computed(() => {
+  const next = nextPerilModifier(peril.value);
+  return next ? `Next: ${next.threshold} Peril · ${next.name}` : `Next: ${PERIL.MAX} Peril · Kingdom falls`;
+});
 </script>
 
 <template>
@@ -89,7 +94,11 @@ const isFinalBoss = computed(() => totalQuests.value > 0 && questIndex.value >= 
       </div>
       <div class="story-line">
         <span>{{ storyLabel }}</span>
-        <span class="quest-count">{{ isFinalBoss ? 'Final boss' : `Quest ${questNumber} / ${totalQuests}` }}</span>
+        <span class="quest-count">{{ isFinalBoss ? 'Final boss' : `Main ${mainProgress} / ${totalQuests}` }}</span>
+      </div>
+      <div class="story-line peril-line" :class="{ elevated: peril >= 4 }">
+        <span>Peril {{ peril }} / {{ PERIL.MAX }}<template v-if="activeModifiers.length"> · {{ activeModifiers.join(', ') }}</template></span>
+        <span class="quest-count">{{ nextPerilLabel }}</span>
       </div>
     </div>
   </header>

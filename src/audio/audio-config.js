@@ -197,5 +197,6 @@ export const ACTION_SFX = Object.freeze({
   train: 'skill',
   continue: 'ui',
   newRun: 'quest',
+  questlineSelection: 'ui',
   debug: 'ui',
 });

@@ -403,6 +403,30 @@ h4 {
   color: var(--heal);
 }
 
+.result-shell.kingdom-falls h2 {
+  color: var(--danger);
+}
+
+.result-shell.kingdom-falls {
+  padding-block: 24px;
+}
+
+.result-shell.kingdom-falls .result-subtitle {
+  margin-bottom: 14px;
+}
+
+.result-shell.kingdom-falls .reward-breakdown,
+.result-shell.kingdom-falls .result-details {
+  margin-block: 12px;
+}
+
+.hero-epilogue {
+  margin: 16px 0;
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
 .result-subtitle {
   margin-bottom: 24px;
   color: var(--muted);
@@ -1123,6 +1147,16 @@ button:disabled { opacity: .63; }
 .quest-path i { width: 10px; height: 10px; background: #4a3e56; border: 1px solid #6a5a6e; }
 .quest-path .done { background: var(--gold-dark); }
 .quest-path .current { background: var(--gold); box-shadow: 0 0 0 2px #866638; }
+.quest-path .milestone { outline: 1px solid var(--gold); outline-offset: 2px; }
+.quest-milestone, .peril-warning { margin: 0 var(--inset) 8px; font-size: 13px; line-height: 1.3; }
+.quest-milestone { color: var(--gold); }
+.peril-warning, .peril-line { color: #f0a18f; }
+.peril-line { font-size: 12px; }
+.peril-line.elevated { color: #ff8f81; }
+.side-contract { border-color: #76505d; }
+.main-contract { border-color: #8d6a45; }
+.board-footer { flex-wrap: wrap; }
+.board-footer > span:last-child { text-align: right; }
 
 /* Company */
 .roster-layout, .merchant-layout {

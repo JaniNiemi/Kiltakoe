@@ -9,10 +9,11 @@ import {
   createEmptyEquipment,
   deriveCombatStats,
   itemSellPrice,
+  STORY_DEFS,
+  isBossUnlocked,
 } from './config.js';
 import {
   createRng,
-  randomInt,
   makeSeed,
 } from './rng.js';
 import { nextId } from './id.js';
@@ -73,6 +74,10 @@ function createLeader(state) {
 }
 
 export function createRun(options = {}) {
+  const questlineId = options.questlineId;
+  if (!Object.hasOwn(STORY_DEFS, questlineId)) {
+    throw new Error('Choose a valid main questline before creating a run.');
+  }
   const seed = options.seed === undefined ? makeSeed() : options.seed;
   const rng = createRng(seed);
   const state = {
@@ -94,10 +99,10 @@ export function createRun(options = {}) {
     selectedQuestId: null,
     activeQuest: null,
     questIndex: 0,
-    questsBeforeBoss: randomInt(rng, RUN.MIN_QUESTS, RUN.MAX_QUESTS),
-    storyWeights: { dragon: 0, necromancer: 0, cult: 0 },
-    story: null,
-    storyRevealed: false,
+    mainProgress: 0,
+    peril: 0,
+    story: questlineId,
+    defeatReason: null,
     rerolls: 0,
     combat: null,
     debug: createDebugState(),
@@ -189,7 +194,7 @@ function startQuest(state, payload) {
 function rerollBoard(state) {
   const guildRejection = requireGuild(state);
   if (guildRejection) return guildRejection;
-  const finalBossPending = state.questIndex >= state.questsBeforeBoss
+  const finalBossPending = isBossUnlocked(state)
     || state.questBoard.some((quest) => quest.finalBoss);
   if (finalBossPending) return reject('The final boss contract cannot be rerolled.');
   const cost = rerollCost(state.rerolls);
@@ -334,10 +339,12 @@ function train(state, payload) {
 
 function continueRun(state) {
   if (state.phase !== 'result') return reject('There is no completed quest to continue from.');
-  const finalBoss = state.questIndex >= state.questsBeforeBoss;
+  const finalBoss = isBossUnlocked(state);
   const leaderDowned = Boolean(state.lastReward && state.lastReward.leaderDowned);
   recoverCombatParty(state);
-  state.questBoard = finalBoss ? [generateQuest(state, { finalBoss: true, story: state.story, index: state.questIndex })] : Array.from(generateQuestBoard(state));
+  state.questBoard = finalBoss
+    ? [generateQuest(state, { finalBoss: true, main: true, story: state.story, index: state.questIndex })]
+    : Array.from(generateQuestBoard(state));
   state.hireOffers = Array.from(generateHireOffers(state), (actor) => normalizeActor(state, actor));
   state.shop = Array.from(generateShop(state));
   state.selectedQuestId = null;
@@ -352,15 +359,23 @@ function continueRun(state) {
     : (finalBoss ? 'The final antagonist awaits.' : 'New contracts are ready at the guild.'));
 }
 
-function resetInPlace(state) {
-  const fresh = createRun();
+function resetInPlace(state, fresh) {
   for (const key of Object.keys(state)) delete state[key];
   Object.assign(state, fresh);
 }
 
-function newRun(state) {
-  resetInPlace(state);
-  return ok('A new run has begun.');
+function newRun(state, input) {
+  if (!Object.hasOwn(STORY_DEFS, input.questlineId)) {
+    return reject('Choose a valid main questline before creating a run.');
+  }
+  const fresh = createRun(input);
+  resetInPlace(state, fresh);
+  return ok(`${STORY_DEFS[input.questlineId].name} selected. A new run has begun.`);
+}
+
+function questlineSelection(state) {
+  resetInPlace(state, { phase: 'menu' });
+  return ok('Choose a main questline.');
 }
 
 export function act(state, action, payload = {}) {
@@ -380,7 +395,8 @@ export function act(state, action, payload = {}) {
     case 'unequip': result = unequip(state, input); break;
     case 'train': result = train(state, input); break;
     case 'continue': result = continueRun(state); break;
-    case 'newRun': result = newRun(state); break;
+    case 'newRun': result = newRun(state, input); break;
+    case 'questlineSelection': result = questlineSelection(state); break;
     case 'debug': result = applyDebugAction(state, input); break;
     default: result = reject(`Unknown action: ${action}.`);
   }

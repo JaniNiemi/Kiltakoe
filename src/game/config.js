@@ -13,8 +13,6 @@ export const RUN = Object.freeze({
   ITEM_SELL_RATE: 0.4,
   HIRE_OFFERS: 3,
   SHOP_OFFERS: 4,
-  MIN_QUESTS: 5,
-  MAX_QUESTS: 8,
   REROLL_BASE: 10,
   REROLL_STEP: 10,
   DOJO_COST_MULTIPLIER: 60,
@@ -137,11 +135,206 @@ export const CLASS_DEFS = Object.freeze({
 
 export const COMPANION_CLASS_IDS = Object.freeze(['vanguard', 'mender', 'arcanist', 'ranger', 'rogue']);
 
+// Draft Proposed story writing is kept here so the owner can review it without
+// changing generation or combat rules. The three villains are independent.
 export const STORY_DEFS = Object.freeze({
-  dragon: { id: 'dragon', name: "The Dragon's Shadow", antagonist: 'Ashwing the Dragon', bossKind: 'dragon', color: '#e56b5d' },
-  necromancer: { id: 'necromancer', name: 'The Hollow Crown', antagonist: 'The Hollow Necromancer', bossKind: 'necromancer', color: '#9b8bd9' },
-  cult: { id: 'cult', name: 'The Ember Cult', antagonist: 'The Cult Hierophant', bossKind: 'cultist', color: '#e58b6f' },
+  dragon: Object.freeze({
+    id: 'dragon',
+    name: "The Dragon's Shadow",
+    antagonist: 'Ashwing the Dragon',
+    bossKind: 'dragon',
+    bossSceneId: 'dragon-den',
+    color: '#e56b5d',
+    requiredQuests: 10,
+    description: 'Ashwing\'s fire threatens the vale; track the dragon and break its hold on the kingdom.',
+    heroTitle: 'Dragonbane',
+    epilogue: 'With Ashwing fallen, the vale sees a dawn without fire. The party returns together, and the Oathleader\'s oath is remembered as the oath that saved the kingdom.',
+    milestones: Object.freeze({
+      3: Object.freeze({
+        title: 'Ashes on the Wind',
+        description: 'The party follows Ashwing\'s trail through burning settlements and learns how far the dragon\'s shadow reaches.',
+      }),
+      6: Object.freeze({
+        title: 'The Burning Road',
+        description: 'Beyond the ruined road, the party finds the dragon\'s supply lines and cuts them before Ashwing can strike again.',
+      }),
+      9: Object.freeze({
+        title: 'Ashwing\'s Lair',
+        description: 'The trail ends beneath the mountains, where the party prepares to face the dragon in its own domain.',
+      }),
+      10: Object.freeze({
+        title: 'The Last Flame',
+        description: 'With the lair open and the party united, the final hunt for Ashwing begins.',
+      }),
+    }),
+  }),
+  necromancer: Object.freeze({
+    id: 'necromancer',
+    name: 'The Hollow Crown',
+    antagonist: 'The Hollow Necromancer',
+    bossKind: 'necromancer',
+    bossSceneId: 'necromancer-main-room',
+    color: '#9b8bd9',
+    requiredQuests: 10,
+    description: 'The Hollow Necromancer raises an army beneath the capital; destroy the crown\'s hold before the dead overrun the kingdom.',
+    heroTitle: 'Gravewarden',
+    epilogue: 'The Hollow Crown is broken and the restless dead lie still. The party returns together, with the Oathleader\'s name carved among the kingdom\'s defenders.',
+    milestones: Object.freeze({
+      3: Object.freeze({
+        title: 'Whispers in the Graveyard',
+        description: 'Fresh whispers lead the party through the graveyard and reveal the necromancer\'s growing army.',
+      }),
+      6: Object.freeze({
+        title: 'The Hollow Procession',
+        description: 'The party interrupts a procession of the dead and follows its banners toward the hidden crypt.',
+      }),
+      9: Object.freeze({
+        title: 'The Crown\'s Crypt',
+        description: 'Beneath the capital, the party finds the crown\'s crypt and prepares to sever its hold over the dead.',
+      }),
+      10: Object.freeze({
+        title: 'The Last Coronation',
+        description: 'The necromancer begins the final rite, and the party stands between the crown and the kingdom.',
+      }),
+    }),
+  }),
+  cult: Object.freeze({
+    id: 'cult',
+    name: 'The Ember Cult',
+    antagonist: 'The Cult Hierophant',
+    bossKind: 'cultist',
+    bossSceneId: 'cultist-ritual-room',
+    color: '#e58b6f',
+    requiredQuests: 10,
+    description: 'The Ember Cult prepares a demon gate beneath the capital; stop the Hierophant\'s ritual before it consumes the kingdom.',
+    heroTitle: 'Emberward',
+    epilogue: 'The demon gate collapses and the Ember Cult is scattered. The party returns together, and the Oathleader\'s vigil becomes a legend of the restored kingdom.',
+    milestones: Object.freeze({
+      3: Object.freeze({
+        title: 'Embers in the Dark',
+        description: 'The party follows concealed embers to a cult cell and uncovers the first signs of the ritual.',
+      }),
+      6: Object.freeze({
+        title: 'The Crimson Procession',
+        description: 'A crimson procession reveals the cult\'s route to the gate, and the party moves to cut it off.',
+      }),
+      9: Object.freeze({
+        title: 'The Demon Gate',
+        description: 'At the threshold of the demon gate, the party gathers its strength for the Hierophant\'s final ritual.',
+      }),
+      10: Object.freeze({
+        title: 'The Final Ritual',
+        description: 'The Hierophant opens the gate, and the party makes its last stand against the Ember Cult.',
+      }),
+    }),
+  }),
 });
+
+export const STORY_IDS = Object.freeze(Object.keys(STORY_DEFS));
+export const DEFAULT_STORY_ID = 'dragon';
+
+const PERIL_MODIFIERS = Object.freeze([
+  Object.freeze({
+    id: 'empowered',
+    threshold: 4,
+    name: 'Empowered',
+    description: 'Final boss +25% maximum HP and +15% damage.',
+    hpMultiplier: 1.25,
+    damageMultiplier: 1.15,
+    attackSpeedMultiplier: 1,
+    speedMultiplier: 1,
+  }),
+  Object.freeze({
+    id: 'relentless',
+    threshold: 8,
+    name: 'Relentless',
+    description: 'Final boss +20% attack speed and +10% movement speed.',
+    hpMultiplier: 1,
+    damageMultiplier: 1,
+    attackSpeedMultiplier: 1.2,
+    speedMultiplier: 1.1,
+  }),
+]);
+
+export const PERIL = Object.freeze({
+  MAX: 10,
+  MODIFIERS: PERIL_MODIFIERS,
+});
+
+function storyKey(value) {
+  const key = value && typeof value === 'object' ? value.id : value;
+  return typeof key === 'string' && Object.prototype.hasOwnProperty.call(STORY_DEFS, key) ? key : null;
+}
+
+function selectedStoryKey(state) {
+  if (!state || typeof state !== 'object') return storyKey(state);
+  return storyKey(state.story ?? state.questlineId);
+}
+
+function mainProgressValue(state) {
+  const numeric = Number(state && state.mainProgress);
+  return Number.isFinite(numeric) ? Math.max(0, Math.floor(numeric)) : 0;
+}
+
+function perilValue(value) {
+  const requested = value && typeof value === 'object' ? value.peril : value;
+  const numeric = Number(requested);
+  return Number.isFinite(numeric) ? Math.max(0, Math.floor(numeric)) : 0;
+}
+
+export function getQuestline(state) {
+  return STORY_DEFS[selectedStoryKey(state) || DEFAULT_STORY_ID];
+}
+
+export function mainQuestsRequired(state) {
+  const required = Number(getQuestline(state).requiredQuests);
+  return Number.isFinite(required) && required > 0 ? Math.floor(required) : 10;
+}
+
+export function isMainQuest(state, quest) {
+  if (!quest || typeof quest !== 'object') return false;
+  if (quest.finalBoss === true || quest.type === 'boss') return false;
+  if (quest.main !== undefined && quest.main !== null) return Boolean(quest.main);
+  // Only legacy fixtures infer main status from the selected story.
+  return storyKey(quest.story) === getQuestline(state).id;
+}
+
+export function isBossUnlocked(state) {
+  return mainProgressValue(state) >= mainQuestsRequired(state);
+}
+
+export function perilModifiersFor(value) {
+  const peril = perilValue(value);
+  const result = {
+    hpMultiplier: 1,
+    damageMultiplier: 1,
+    attackSpeedMultiplier: 1,
+    speedMultiplier: 1,
+  };
+  for (const modifier of PERIL.MODIFIERS) {
+    if (peril < modifier.threshold) continue;
+    for (const key of Object.keys(result)) result[key] *= modifier[key] ?? 1;
+  }
+  return result;
+}
+
+export function nextPerilModifier(value) {
+  const peril = perilValue(value);
+  return PERIL.MODIFIERS.find((modifier) => peril < modifier.threshold) || null;
+}
+
+export function activePerilModifierNames(value) {
+  const peril = perilValue(value);
+  return PERIL.MODIFIERS.filter((modifier) => peril >= modifier.threshold).map((modifier) => modifier.name);
+}
+
+export function perilConsequenceFor(value) {
+  const peril = perilValue(value);
+  const next = nextPerilModifier(peril);
+  return next
+    ? `${next.threshold} Peril: ${next.description}`
+    : `${PERIL.MAX} Peril: the kingdom falls.`;
+}
 
 export const QUEST_TYPE_DEFS = Object.freeze({
   clear: { id: 'clear', name: 'Clear', description: 'Defeat the enemy warband.', target: 15 },
@@ -270,11 +463,9 @@ export const SCENE_DEFS = Object.freeze({
   }),
 });
 
-export const BOSS_SCENE_IDS = Object.freeze({
-  dragon: 'dragon-den',
-  necromancer: 'necromancer-main-room',
-  cult: 'cultist-ritual-room',
-});
+export const BOSS_SCENE_IDS = Object.freeze(Object.fromEntries(
+  STORY_IDS.map((id) => [id, STORY_DEFS[id].bossSceneId]),
+));
 
 export const DIFFICULTY_NAMES = Object.freeze(['', 'Recruit', 'Veteran', 'Elite']);
 
