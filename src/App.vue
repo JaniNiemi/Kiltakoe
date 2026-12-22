@@ -1,6 +1,6 @@
 <script setup>
 import PixelArt from './components/PixelArt.vue';
-import { computed, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { act, createRun } from './game/engine.js';
 import { makeSeed } from './game/rng.js';
 import {
@@ -16,11 +16,29 @@ import DojoPanel from './components/DojoPanel.vue';
 import ActionScreen from './components/ActionScreen.vue';
 import RunResult from './components/RunResult.vue';
 import DebugMenu from './components/DebugMenu.vue';
+import AudioControls from './components/AudioControls.vue';
+import { gameAudio } from './audio/game-audio.js';
+import { createAudioSnapshot, deriveAudioEvents } from './audio/audio-events.js';
 
 const debugEnabled = import.meta.env.DEV;
 const state = reactive(createRun({ seed: makeSeed() }));
 const activeTab = ref('quests');
 const noticeTone = ref('');
+let previousAudioSnapshot = null;
+
+watch(
+  () => [state.phase, state.combat?.sceneId, state.combat?.time, state.revision],
+  () => {
+    const snapshot = createAudioSnapshot(state);
+    const events = deriveAudioEvents(previousAudioSnapshot, snapshot);
+    previousAudioSnapshot = snapshot;
+    gameAudio.syncScene(snapshot.phase, snapshot.sceneId);
+    for (const sound of events) gameAudio.playSfx(sound);
+  },
+  { immediate: true, flush: 'sync' },
+);
+
+onBeforeUnmount(() => gameAudio.destroy());
 
 const tabs = Object.freeze([
   { id: 'quests', label: 'Quests' },
@@ -41,6 +59,7 @@ const statusMessage = computed(() => noticeTone.value ? state.message : '');
 
 function dispatch(action, payload = {}) {
   const result = act(state, action, payload);
+  gameAudio.handleAction(action, result);
   noticeTone.value = result.ok ? 'success' : 'error';
   if (result.ok && (action === 'selectQuest' || action === 'newRun')) noticeTone.value = '';
   if (result.ok && (action === 'continue' || action === 'newRun')) activeTab.value = 'quests';
@@ -222,5 +241,6 @@ function startSelectedQuest() {
       :state="state"
       @action="dispatch('debug', $event)"
     />
+    <AudioControls />
   </main>
 </template>

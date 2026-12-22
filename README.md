@@ -18,11 +18,15 @@ npm test
 npm run build
 ```
 
-The Node tests cover the deterministic simulation, generation, and pixel renderer. The production build checks the Vue application and its imports. Browser smoke testing and layout measurements are run directly in the main agent session.
+The Node tests cover the deterministic simulation, generation, pixel renderer, and audio configuration/event mapping. The production build checks the Vue application and its imports. Browser smoke testing, audio scheduling checks, and layout measurements are run directly in the main agent session; these checks do not replace listening to and evaluating the mix.
 
 ## Development debug tools
 
 When running `npm run dev`, a collapsed **Debug** tab appears at the right edge; production builds do not render it. Open it to toggle deterministic **Leader AI**, which is off by default and overrides manual movement/dash only while enabled. The panel also provides explicit testing cheats for party invulnerability, reviving the party, downing the leader, defeating enemies, completing the current quest, and adding 100 gold in the guild. Combat cheats are available only during an active quest. Debug completion uses the normal objective and exact one-time reward path, and starting a new run resets all debug flags. These tools are for testing, not additional normal player controls.
+
+## Sound
+
+Sound is **off by default**. Select **Sound off** along the left edge to opt in; the control changes to **Sound on**, and selecting it again mutes all audio. This explicit click is required by browser autoplay rules. The placeholder uses original procedural Web Audio synthesis: distinct loops for the guild, each of the 12 combat scenes, victory, and defeat, plus effects for interface actions, hits, party damage, healing, skills, dashes, relics, and quest outcomes. Pausing gameplay leaves the current music playing. Volume, mix, and accessibility options remain open for iteration.
 
 ## Play
 
