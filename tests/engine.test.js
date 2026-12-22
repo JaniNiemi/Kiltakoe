@@ -368,7 +368,7 @@ test('level-unlocked class skills trigger automatically during combat', () => {
   enemy.x = leader.x + 8;
   enemy.y = leader.y;
   tick(state, 1 / 60, new Set());
-  assert.ok(leader.skillTimers.ember_slash > 0 || state.combat.effects.some((effect) => effect.text === 'Ember Slash'));
+  assert.ok(leader.skillTimers.ember_slash > 0 || state.combat.effects.some((effect) => effect.skill === 'ember_slash'));
 });
 
 test('selling inventory gear frees space, pays once, and excludes equipped items', () => {

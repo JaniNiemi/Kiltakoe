@@ -228,7 +228,7 @@ test('Ember Slash keeps its independent fixed radius and no effect.r', () => {
 
   assert.ok(actor.skillTimers.ember_slash > 0);
   assert.equal(target.hp, 1000, 'fixed radius 38 plus target radius 9 must not reach 50');
-  const effect = combat.effects.find((entry) => entry.text === 'Ember Slash');
+  const effect = combat.effects.find((entry) => entry.skill === 'ember_slash');
   assert.ok(effect);
   assert.equal(Object.prototype.hasOwnProperty.call(effect, 'r'), false);
 });
@@ -267,4 +267,22 @@ test('range changes preserve scene assignment and exact reward behavior', () => 
   assert.equal(state.activeQuest.sceneId, expectedScene);
   assert.equal(state.combat.sceneId, expectedScene);
   assert.equal(JSON.stringify(state.activeQuest.reward), rewardSnapshot);
+});
+
+test('melee and projectile critical hits show the rolled damage once and leave ash on kills', () => {
+  for (const classId of ['leader', 'ranger']) {
+    const { state, actor, combat, target } = preparePartyAttack(classId, 30);
+    actor.crit = 1;
+    actor.damage = 20;
+    target.hp = 34;
+    tick(state, 0.15);
+    const numbers = combat.effects.filter(e => e.kind === 'number');
+    assert.equal(numbers.length, 1);
+    assert.equal(numbers[0].text, '35');
+    assert.ok(numbers[0].critical && numbers[0].heavy);
+    assert.equal(combat.effects.filter(e => e.kind === 'ash').length, 1);
+    assert.equal(combat.kills, 1);
+    tick(state, 0.65);
+    assert.equal(combat.effects.length, 0);
+  }
 });

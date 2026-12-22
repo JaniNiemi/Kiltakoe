@@ -1,6 +1,7 @@
 import {
   WORLD,
   PARTY_HIT_SECONDS,
+  BRUTE_CHARGE,
   RUN,
   CLASS_DEFS,
   STORY_DEFS,
@@ -380,8 +381,8 @@ function nearestParty(combat, source) {
   return best;
 }
 
-function addEffect(combat, x, y, text, color = PALETTE.text, duration = 0.65) {
-  combat.effects.push({ x, y, text, color, t: duration, max: duration });
+function addEffect(combat, x, y, text, color = PALETTE.text, duration = 0.65, details = {}) {
+  combat.effects.push({ x, y, text, color, t: duration, max: duration, ...details });
   if (combat.effects.length > 80) combat.effects.splice(0, combat.effects.length - 80);
 }
 
@@ -397,6 +398,7 @@ function addProjectile(combat, source, target, options) {
     vy: dy / length * speed,
     r: options.r || 4,
     damage: options.damage || 0,
+    critical: Boolean(options.critical),
     hostile: Boolean(options.hostile),
     life: options.life || 4,
     color: options.color || PALETTE.text,
@@ -428,21 +430,24 @@ function addZone(combat, x, y, radius, time, damage, hostile = true) {
 }
 
 function rolledDamage(state, combatant, amount) {
-  if (combatant && combatant.crit > 0 && chance(state.rng, combatant.crit)) return amount * 1.75;
-  return amount;
+  const critical = combatant.crit > 0 && chance(state.rng, combatant.crit);
+  return { damage: critical ? amount * 1.75 : amount, critical };
 }
 
-function damageEnemy(state, combat, enemy, amount) {
+function damageEnemy(state, combat, enemy, amount, critical = false) {
   if (!livingEnemy(enemy) || combat.over) return;
   const marked = enemy.mark > 0 ? (enemy.markPower || 1.35) : 1;
   const dealt = Math.max(1, amount * marked);
   enemy.hp -= dealt;
   enemy.flash = 0.12;
+  addEffect(combat, enemy.x, enemy.y - enemy.r, String(Math.round(dealt)),
+    critical ? PALETTE.gold : PALETTE.text, 0.48,
+    { kind: 'number', critical, heavy: critical && dealt >= 25 });
   if (enemy.hp > 0) return;
 
   enemy.hp = 0;
   combat.kills += 1;
-  addEffect(combat, enemy.x, enemy.y - enemy.r, enemy.kind === 'boss' ? 'FELLED' : 'DOWN', PALETTE.gold, 0.8);
+  addEffect(combat, enemy.x, enemy.y, '', PALETTE.gold, 0.35, { kind: 'ash' });
   if (enemy.kind === 'boss') combat.objectiveProgress = 1;
 }
 
@@ -462,6 +467,8 @@ function hurtCombatant(state, combat, target, amount) {
 
   target.hp -= Math.max(1, dealt);
   target.flash = PARTY_HIT_SECONDS;
+  addEffect(combat, target.x, target.y - target.r, '-' + Math.round(Math.max(1, dealt)),
+    PALETTE.danger, 0.48, { kind: 'number', party: true, heavy: dealt >= 16 });
   if (target.hp > 0) return;
   target.hp = 0;
   target.down = true;
@@ -474,12 +481,13 @@ function hurtCombatant(state, combat, target, amount) {
   }
 }
 
-function healCombatant(combat, target, amount, label) {
+function healCombatant(combat, target, amount) {
   if (!livingCombatant(target)) return 0;
   const healed = Math.min(target.maxHp - target.hp, Math.max(0, amount));
   if (healed <= 0) return 0;
   target.hp += healed;
-  addEffect(combat, target.x, target.y - target.r, `+${Math.round(healed)}${label ? ` ${label}` : ''}`, PALETTE.heal, 0.7);
+  addEffect(combat, target.x, target.y - target.r, '+' + Math.round(healed), PALETTE.heal,
+    0.58, { kind: 'number', party: true, healing: true });
   return healed;
 }
 
@@ -614,7 +622,7 @@ function updateLeader(state, combat, dt, keys) {
     combat.dashTime = DASH_TIME;
     combat.dashCooldown = DASH_COOLDOWN;
     combat.invulnerability = DASH_INVULNERABILITY;
-    addEffect(combat, leader.x, leader.y - leader.r, 'DASH', PALETTE.gold, 0.35);
+    addEffect(combat, leader.x, leader.y, '', PALETTE.gold, 0.24, { kind: 'dash' });
   }
 
   if (combat.dashTime > 0) {
@@ -828,7 +836,7 @@ function basicAttack(state, combat, actor) {
       .filter((ally) => livingCombatant(ally) && ally.hp < ally.maxHp && distance(actor, ally) <= actor.range)
       .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
     if (wounded) {
-      healCombatant(combat, wounded, actor.healPower, '');
+      healCombatant(combat, wounded, actor.healPower);
       actor.attackTimer = actor.attackInterval;
       return;
     }
@@ -838,18 +846,19 @@ function basicAttack(state, combat, actor) {
   if (!target) return;
   actor.faceX = (target.x - actor.x) / (distance(actor, target) || 1);
   actor.faceY = (target.y - actor.y) / (distance(actor, target) || 1);
-  const damage = rolledDamage(state, actor, actor.damage);
+  const { damage, critical } = rolledDamage(state, actor, actor.damage);
+  addEffect(combat, actor.x, actor.y, '', definition.accent, 0.14,
+    { kind: 'attack', classId: actor.classId });
   if (definition.base.projectile) {
     addProjectile(combat, actor, target, {
       speed: definition.role === 'ranged' ? 290 : 235,
-      damage,
+      damage, critical,
       color: definition.accent,
       kind: definition.base.projectileKind || `${actor.classId}_attack`,
       r: definition.role === 'caster' ? 6 : 4,
     });
   } else {
-    damageEnemy(state, combat, target, damage);
-    addEffect(combat, target.x, target.y - target.r, 'HIT', definition.accent, 0.3);
+    damageEnemy(state, combat, target, damage, critical);
   }
   actor.attackTimer = actor.attackInterval;
 }
@@ -864,6 +873,10 @@ function triggerSkill(state, combat, actor, skill) {
   const definition = CLASS_DEFS[actor.classId] || CLASS_DEFS.leader;
   const power = skill.power || 1;
   const amount = actor.damage * power * actor.skillPower;
+  function skillEffect(center, radius = 12) {
+    addEffect(combat, center.x, center.y, '', definition.accent, 0.34,
+      { kind: 'skill', skill: skill.id, radius });
+  }
   if (skill.kind === 'aoe') {
     const target = nearestEnemy(combat, actor, Math.max(actor.range, skill.radius || 30));
     if (!target) return false;
@@ -871,10 +884,11 @@ function triggerSkill(state, combat, actor, skill) {
     const center = skill.id === 'backstab' ? target : actor;
     for (const enemy of combat.enemies) {
       if (livingEnemy(enemy) && distance(center, enemy) <= radius + enemy.r) {
-        damageEnemy(state, combat, enemy, rolledDamage(state, actor, amount));
+        const hit = rolledDamage(state, actor, amount);
+        damageEnemy(state, combat, enemy, hit.damage, hit.critical);
       }
     }
-    addEffect(combat, center.x, center.y - 15, skill.name, definition.accent, 0.55);
+    skillEffect(center, radius);
     return true;
   }
   if (skill.kind === 'projectile') {
@@ -882,26 +896,29 @@ function triggerSkill(state, combat, actor, skill) {
     if (!target) return false;
     addProjectile(combat, actor, target, {
       speed: 275,
-      damage: rolledDamage(state, actor, amount),
+      ...rolledDamage(state, actor, amount),
       color: definition.accent,
       kind: skill.id,
       r: 6,
       life: 4,
     });
+    skillEffect(actor);
     return true;
   }
   if (skill.kind === 'heal') {
     const target = lowestWounded(combat, actor);
     if (!target) return false;
     const healing = Math.max(8, actor.healPower * 1.5 + actor.damage) * power * actor.skillPower;
-    healCombatant(combat, target, healing, skill.name);
+    healCombatant(combat, target, healing);
+    skillEffect(target);
     return true;
   }
   if (skill.kind === 'healAll') {
     const threshold = skill.threshold || 0.65;
     if (!combat.party.some((ally) => livingCombatant(ally) && ally.hp / ally.maxHp <= threshold)) return false;
     const healing = Math.max(8, actor.healPower * 1.5 + actor.damage) * power * actor.skillPower;
-    for (const ally of combat.party) healCombatant(combat, ally, healing, skill.name);
+    skillEffect(actor);
+    for (const ally of combat.party) healCombatant(combat, ally, healing);
     return true;
   }
   if (skill.kind === 'guard') {
@@ -909,7 +926,7 @@ function triggerSkill(state, combat, actor, skill) {
     if (!combat.party.some((ally) => livingCombatant(ally) && ally.hp / ally.maxHp <= threshold)) return false;
     actor.guard = 2.5;
     actor.guardReduction = power;
-    addEffect(combat, actor.x, actor.y - actor.r, skill.name, definition.accent, 0.7);
+    skillEffect(actor);
     return true;
   }
   if (skill.kind === 'mark') {
@@ -918,7 +935,7 @@ function triggerSkill(state, combat, actor, skill) {
     target.mark = 4;
     target.markPower = power;
     actor.mark = 4;
-    addEffect(combat, target.x, target.y - target.r, skill.name, definition.accent, 0.7);
+    skillEffect(target);
     return true;
   }
   if (skill.kind === 'dash') {
@@ -930,7 +947,7 @@ function triggerSkill(state, combat, actor, skill) {
       moveAway(actor, leader.x, leader.y, 0.2, 220);
     }
     actor.invulnerability = DASH_INVULNERABILITY;
-    addEffect(combat, actor.x, actor.y - actor.r, skill.name, definition.accent, 0.5);
+    skillEffect(actor);
     return true;
   }
   return false;
@@ -1061,11 +1078,11 @@ function updateEnemies(state, combat, dt) {
       const cooldowns = enemy.cooldowns;
       if (cooldowns.windup > 0) {
         cooldowns.windup -= dt;
-        if (cooldowns.windup <= 0) cooldowns.chargeTime = 0.32;
+        if (cooldowns.windup <= 0) cooldowns.chargeTime = BRUTE_CHARGE.duration;
       } else if (cooldowns.chargeTime > 0) {
         cooldowns.chargeTime -= dt;
-        enemy.x += cooldowns.dirX * enemy.speed * 4.2 * dt;
-        enemy.y += cooldowns.dirY * enemy.speed * 4.2 * dt;
+        enemy.x += cooldowns.dirX * enemy.speed * BRUTE_CHARGE.speedFactor * dt;
+        enemy.y += cooldowns.dirY * enemy.speed * BRUTE_CHARGE.speedFactor * dt;
         clampToWorld(enemy);
         if (distance(enemy, target) <= enemy.r + target.r + 5 && enemy.attackTimer <= 0) {
           hurtCombatant(state, combat, target, enemy.damage * 1.25);
@@ -1117,7 +1134,7 @@ function updateProjectiles(state, combat, dt) {
     } else {
       for (const enemy of combat.enemies) {
         if (livingEnemy(enemy) && distance(projectile, enemy) <= projectile.r + enemy.r) {
-          damageEnemy(state, combat, enemy, projectile.damage);
+          damageEnemy(state, combat, enemy, projectile.damage, projectile.critical);
           projectile.life = 0;
           break;
         }
@@ -1146,7 +1163,7 @@ function updateZones(state, combat, dt) {
       }
     }
     zone.t = 0;
-    addEffect(combat, zone.x, zone.y, 'ERUPTION', PALETTE.danger, 0.45);
+    addEffect(combat, zone.x, zone.y, '', PALETTE.danger, 0.22, { kind: 'burst' });
     if (combat.over) return;
   }
   combat.zones = combat.zones.filter((zone) => zone.t > 0);

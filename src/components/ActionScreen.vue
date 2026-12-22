@@ -25,6 +25,9 @@ let resizeObserver = null;
 let animationFrame = 0;
 let previousTime = 0;
 let seconds = 0;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+let lastImpact = -Infinity;
+let lastHeavyEffect = null;
 let disposed = false;
 
 const combat = computed(() => props.state.combat || {});
@@ -178,10 +181,20 @@ onMounted(() => {
     const dt = previousTime ? Math.min(0.05, Math.max(0, (time - previousTime) / 1000)) : 0;
     previousTime = time;
     if (!paused.value && dt > 0 && props.state.phase === 'action') {
-      tick(props.state, dt, keys);
-      seconds += dt;
+      // Only freeze the new impact, even on high refresh rate displays.
+      if (reducedMotion.matches || time - lastImpact >= 40) {
+        tick(props.state, dt, keys);
+        seconds += dt;
+        const heavy = props.state.combat?.effects.findLast(effect => effect.heavy);
+        if (heavy && heavy !== lastHeavyEffect) {
+          lastHeavyEffect = heavy;
+          if (!reducedMotion.matches && time - lastImpact > 650) lastImpact = time;
+        }
+      }
     }
-    if (props.state.combat) renderer.render(props.state.combat, seconds);
+    const age = time - lastImpact;
+    const shake = paused.value || reducedMotion.matches || age >= 85 ? 0 : age < 40 ? 1 : -1;
+    if (props.state.combat) renderer.render(props.state.combat, seconds, shake, reducedMotion.matches);
     animationFrame = requestAnimationFrame(frame);
   };
 

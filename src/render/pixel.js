@@ -1,4 +1,4 @@
-import { WORLD, PARTY_HIT_SECONDS, CLASS_DEFS, STORY_DEFS, PALETTE } from '../game/config.js';
+import { WORLD, BRUTE_CHARGE, PARTY_HIT_SECONDS, CLASS_DEFS, STORY_DEFS, PALETTE } from '../game/config.js';
 import {
   SCENE_ART,
   SCENE_IDS,
@@ -1355,43 +1355,140 @@ function effectProgress(effect) {
   return 0.35;
 }
 
-function drawEffects(ctx, combat) {
-  const effects = combat && Array.isArray(combat.effects) ? combat.effects : [];
-  for (let index = 0; index < effects.length; index += 1) {
-    const effect = effects[index];
-    if (!effect || !Number.isFinite(Number(effect.x)) || !Number.isFinite(Number(effect.y))) continue;
-    const progress = effectProgress(effect);
-    const alpha = clamp(1 - progress, 0.08, 1);
-    const x = Number(effect.x);
-    const y = Number(effect.y) - Math.round(progress * 10);
-    const kind = String(effect.kind || effect.type || '').toLowerCase();
-    const color = effect.color || (kind.includes('heal') ? PALETTE.heal : kind.includes('magic') ? PALETTE.magic : PALETTE.gold);
-    if (effect.text !== undefined && effect.text !== null && String(effect.text).length) {
-      const textColor = kind.includes('heal') || kind.includes('mend')
-        ? BASE_PALETTE.V
-        : kind.includes('magic') ? BASE_PALETTE.U : BASE_PALETTE.G;
-      text(ctx, String(effect.text), x, y - 7, textColor, 2, 'center', Math.max(0.75, alpha), true);
-    } else if (kind.includes('heal') || kind.includes('mend')) {
-      rect(ctx, x - 1, y - 5, 3, 11, color, alpha);
-      rect(ctx, x - 5, y - 1, 11, 3, color, alpha);
-      rect(ctx, x - 1, y - 5, 1, 11, PALETTE.text, alpha * 0.7);
-    } else if (kind.includes('slash') || kind.includes('hit')) {
-      for (let step = 0; step < 7; step += 1) {
-        const px = x - 8 + step * 3;
-        const py = y - 5 + Math.round(Math.sin(step * 0.8) * 3);
-        rect(ctx, px, py, 2, 2, color, alpha);
+// Threats use the same facing and travel distance as the combat simulation.
+function drawWarnings(ctx, combat) {
+  for (const enemy of combat.enemies || []) {
+    const cd = enemy.cooldowns;
+    if (!cd) continue;
+    if (cd.windup > 0) {
+      const length = enemy.speed * BRUTE_CHARGE.speedFactor * BRUTE_CHARGE.duration;
+      for (let d = enemy.r; d < length; d += 7) {
+        const x = enemy.x + cd.dirX * d;
+        const y = enemy.y + cd.dirY * d;
+        rect(ctx, x - 2, y - 2, 5, 5, PALETTE.ink, 0.8);
+        rect(ctx, x - 1, y - 1, 3, 3, cd.windup < 0.16 ? '#fff4d6' : PALETTE.danger);
       }
-    } else {
-      const radius = 3 + Math.round(progress * 10);
-      const directions = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]];
-      for (let direction = 0; direction < directions.length; direction += 1) {
-        const [dx, dy] = directions[direction];
-        const size = direction < 4 ? 2 : 1;
-        rect(ctx, x + dx * radius, y + dy * radius, size, size, color, alpha);
+    }
+    const volley = enemy.kind === 'boss' && cd.volley > 0 && cd.volley < 0.55;
+    const aiming = (enemy.kind === 'shooter' && enemy.attackTimer > 0 && enemy.attackTimer < 0.35)
+      || (volley && enemy.variant === 'necromancer');
+    if (aiming) {
+      let nearest = Infinity;
+      let target;
+      for (const actor of combat.party || []) {
+        const distance = Math.hypot(actor.x - enemy.x, actor.y - enemy.y);
+        if (!actor.down && distance < nearest) {
+          nearest = distance;
+          target = actor;
+        }
       }
-      rect(ctx, x - 1, y - 1, 3, 3, PALETTE.text, alpha * 0.75);
+      if (!target || (!volley && nearest > enemy.range)) continue;
+      for (let d = enemy.r + 4; d < Math.min(nearest, enemy.r + 28); d += 6) {
+        const x = enemy.x + (target.x - enemy.x) * d / nearest;
+        const y = enemy.y + (target.y - enemy.y) * d / nearest;
+        rect(ctx, x - 1, y - 1, 3, 3, PALETTE.ink);
+        rect(ctx, x, y, 1, 1, PALETTE.danger);
+      }
+    } else if (volley) {
+      pixelRing(ctx, enemy.x, enemy.y, enemy.r + 5, PALETTE.danger, 0.85, 1, { dash: [3, 6] });
+    }
+    if (volley || aiming) {
+      const y = Math.max(3, enemy.y - enemy.r - 14);
+      rect(ctx, enemy.x - 2, y - 1, 5, 9, PALETTE.ink);
+      rect(ctx, enemy.x - 1, y, 3, 4, PALETTE.danger);
+      rect(ctx, enemy.x - 1, y + 5, 3, 2, '#fff4d6');
     }
   }
+}
+
+function drawSkill(ctx, effect, p) {
+  const { x, y, skill, color } = effect;
+  const r = effect.radius * (0.55 + p * 0.45);
+  const a = 0.85 * (1 - p);
+  if (skill === 'mend' || skill === 'sanctuary' || skill === 'rally') {
+    const count = skill === 'sanctuary' ? 3 : skill === 'rally' ? 2 : 1;
+    for (let i = 0; i < count; i++) {
+      const px = x + (i - (count - 1) / 2) * 11;
+      const py = y - 10 - p * 10 - (i % 2) * 4;
+      rect(ctx, px - 3, py, 7, 2, PALETTE.heal, a);
+      rect(ctx, px, py - 3, 2, 7, PALETTE.heal, a);
+    }
+  } else if (skill === 'guardian' || skill === 'shield_bash') {
+    pixelRing(ctx, x, y, r, color, a, 1, { dash: [5, 3] });
+    if (skill === 'guardian') pixelRing(ctx, x, y, r + 3, color, a / 2, 1);
+  } else if (skill === 'hunters_mark' || skill === 'backstab') {
+    for (const d of [-1, 1]) {
+      for (let i = 0; i < 6; i++) {
+        const offset = skill === 'backstab' ? i : 14 - 5 * p - i;
+        rect(ctx, x + d * offset, y + offset, 2, 2, color, a);
+        rect(ctx, x + d * offset, y - offset, 2, 2, color, a);
+      }
+    }
+  } else {
+    const slash = skill === 'ember_slash';
+    const count = slash ? 20 : skill === 'flame_nova' ? 16 : 6;
+    for (let i = 0; i < count; i++) {
+      const angle = slash ? i * 0.115 + p * 4 : i * Math.PI * 2 / count;
+      const px = x + Math.cos(angle) * r;
+      const py = y + Math.sin(angle) * r;
+      if (skill === 'smoke_step') rect(ctx, px, py, 4, 4, '#958da5', a * 0.65);
+      else if (skill === 'quick_shot') rect(ctx, px, py, 4, 1, color, a);
+      else rect(ctx, px, py, 2, slash ? 2 : 3, i % 2 ? color : '#ffa261', a);
+    }
+  }
+}
+
+function drawTrails(ctx, combat, seconds) {
+  const leader = combat.party?.[0];
+  const dash = combat.effects?.find(e => e.kind === 'dash');
+  if (leader && !leader.down && dash) {
+    const visual = actorVisual(leader, combat, true, 0, seconds);
+    const p = effectProgress(dash);
+    for (const f of [0.35, 0.7]) {
+      blit(ctx, visual.sprite, visual.palette, visual.left + (dash.x - leader.x) * f,
+        visual.top + (dash.y - leader.y) * f, {
+          scale: visual.scale, flipX: visual.flipX, alpha: (1 - p) * (0.48 - f * 0.36), override: PALETTE.gold,
+        });
+    }
+  }
+  for (const effect of combat.effects || []) {
+    if (effect.kind === 'skill') drawSkill(ctx, effect, effectProgress(effect));
+    if (effect.kind === 'ash' || effect.kind === 'burst') {
+      const p = effectProgress(effect);
+      for (let i = 0; i < 7; i++) {
+        const x = effect.x + (i - 3) * (1 + 3 * p);
+        const y = effect.y - (3 + (i * 7 % 11)) * p * 1.5;
+        rect(ctx, x, y, 2, 2, i % 2 ? effect.color : '#a599a1', 1 - p);
+      }
+    }
+  }
+}
+
+function drawEffects(ctx, combat) {
+  const effects = combat.effects || [];
+  const labels = effects.filter(e => e.text && e.kind !== 'number');
+  const numbers = effects.filter(e => e.kind === 'number').reverse();
+  const priority = e => e.party ? 2 : e.critical ? 1 : 0;
+  numbers.sort((a, b) => priority(b) - priority(a));
+  const placed = [];
+  for (const effect of [...labels, ...numbers]) {
+    if (placed.length >= 4) break;
+    const p = effectProgress(effect);
+    const width = textWidth(effect.text);
+    const x = clamp(effect.x, width / 2 + 2, WIDTH - width / 2 - 2);
+    const y = clamp(effect.y - 12 - Math.round(p * 10), 2, HEIGHT - 9);
+    if (placed.some(b => Math.abs(x - b.x) < (width + b.width) / 2 + 4 && Math.abs(y - b.y) < 9)) continue;
+    placed.push({ x, y, width });
+    text(ctx, effect.text, x, y, effect.color, 1, 'center', Math.min(1, (1 - p) * 4), true);
+  }
+}
+
+function drawHealthWarning(ctx, combat, seconds, reduced) {
+  const leader = combat.party?.[0];
+  if (!leader || leader.down || !(leader.hp > 0 && leader.hp <= leader.maxHp * 0.25)) return;
+  const alpha = reduced ? 0.45 : 0.45 + Math.sin(seconds * 5) * 0.14;
+  for (const x of [0, WIDTH - 2]) rect(ctx, x, 0, 2, HEIGHT, PALETTE.danger, alpha);
+  for (const y of [0, HEIGHT - 2]) rect(ctx, 0, y, WIDTH, 2, PALETTE.danger, alpha);
 }
 
 function drawBossHud(ctx, combat) {
@@ -1423,19 +1520,27 @@ export function createPixelRenderer(canvas) {
   ctx.imageSmoothingEnabled = false;
   let destroyed = false;
 
-  function render(combat, seconds) {
+  function render(combat, seconds, shake = 0, reduced = false) {
     if (destroyed) return;
     const state = combat && typeof combat === 'object' ? combat : {};
     const time = Number.isFinite(Number(seconds)) ? Number(seconds) : numberOr(state.time, 0);
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = 1;
+    if (shake) {
+      rect(ctx, 0, 0, WIDTH, HEIGHT, PALETTE.ink);
+      ctx.translate(shake, 0);
+    }
     drawScene(ctx, state, time);
     drawLeaderRangeRing(ctx, state);
+    drawTrails(ctx, state, time);
     drawZones(ctx, state, time);
     drawRelics(ctx, state, time);
     drawActors(ctx, state, time);
-    drawProjectiles(ctx, state);
     drawEffects(ctx, state);
+    drawWarnings(ctx, state);
+    drawProjectiles(ctx, state);
+    if (shake) ctx.translate(-shake, 0);
+    drawHealthWarning(ctx, state, time, reduced);
     drawBossHud(ctx, state);
   }
 

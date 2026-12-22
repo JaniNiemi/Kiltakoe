@@ -376,3 +376,33 @@ test('enemy projectiles have a dark outline and a bright core over every arena',
     }
   }
 });
+
+test('number budget favors party health and critical hits and suppresses overlaps', () => {
+  const effects = Array.from({ length: 7 }, (_, i) => ({
+    kind: 'number', text: '12', x: 60 + 40 * i, y: 120, color: '#00000' + i,
+    t: 0.4, max: 0.5, party: i === 0, critical: i === 1,
+  }));
+  effects[2].x = effects[0].x;
+  const { calls } = renderSignature(makeCombat('forest', { effects }));
+  const shown = effects.filter(e => calls.some(c => c.color === e.color));
+  assert.deepEqual(shown, [effects[0], effects[1], effects[5], effects[6]]);
+});
+
+test('charge warning follows the locked direction and shots draw over effects', () => {
+  const enemy = { kind: 'brute', x: 120, y: 130, r: 13, hp: 100, maxHp: 100, speed: 34,
+    cooldowns: { windup: 0.4, dirX: 1, dirY: 0 } };
+  const state = makeCombat('forest', { enemies: [enemy],
+    projectiles: [makeProjectile('hostile_shot', { hostile: true, x: 150, y: 130 })] });
+  const { calls } = renderSignature(state);
+  const warning = calls.find(c => c.x === 132 && c.y === 129 && c.width === 3 && c.color === PALETTE.danger);
+  assert.ok(warning);
+  assert.ok(calls.some(c => c.color === '#fff4d6' && c.order > warning.order));
+});
+
+test('low health pulses at the edge until the leader goes down', () => {
+  const edge = hp => renderSignature(makeCombat('forest', { party: [makeActor('leader', { hp, down: hp === 0 })] }))
+    .calls.some(c => c.color === PALETTE.danger && c.width === WORLD.WIDTH && c.height === 2);
+  assert.equal(edge(26), false);
+  assert.equal(edge(25), true);
+  assert.equal(edge(0), false);
+});
