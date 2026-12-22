@@ -30,7 +30,7 @@ const MAX_STEP = 0.05;
 const STORY_IDS = Object.freeze(['dragon', 'necromancer', 'cult']);
 const FORMATION_TEMPLATES = Object.freeze({
   tank: Object.freeze([
-    Object.freeze({ forward: 32, side: 0 }),
+    Object.freeze({ forward: 26, side: 0 }),
     Object.freeze({ forward: 24, side: -24 }),
     Object.freeze({ forward: 24, side: 24 }),
     Object.freeze({ forward: -24, side: 0 }),
@@ -42,14 +42,14 @@ const FORMATION_TEMPLATES = Object.freeze({
     Object.freeze({ forward: 4, side: 29 }),
   ]),
   back: Object.freeze([
-    Object.freeze({ forward: -24, side: -20 }),
-    Object.freeze({ forward: -24, side: 20 }),
-    Object.freeze({ forward: -42, side: -30 }),
-    Object.freeze({ forward: -42, side: 30 }),
+    Object.freeze({ forward: -20, side: -20 }),
+    Object.freeze({ forward: -20, side: 20 }),
+    Object.freeze({ forward: -38, side: -11 }),
+    Object.freeze({ forward: -38, side: 11 }),
   ]),
 });
 const COMPANION_COMBAT_TUNING = Object.freeze({
-  circleRadius: 64,
+  circleRadius: 40,
   rangeRatio: 0.82,
   minFrontlineRange: 16,
   tankNoticeRange: 180,
@@ -114,7 +114,7 @@ function createCombatant(state, actor, index) {
   const derived = deriveCombatStats(actor);
   const definition = CLASS_DEFS[actor.classId] || CLASS_DEFS.leader;
   const angle = (index / Math.max(1, state.party.length)) * TAU;
-  const spread = index === 0 ? 0 : 30 + index * 5;
+  const spread = index === 0 ? 0 : Math.min(30 + index * 5, COMPANION_COMBAT_TUNING.circleRadius);
   const skillTimers = {};
   for (const skill of definition.skills) skillTimers[skill.id] = 0;
   return {
@@ -336,12 +336,13 @@ function moveAway(entity, x, y, dt, speed) {
   clampToWorld(entity);
 }
 
-function nearestEnemy(combat, source, maxDistance = Infinity) {
+function nearestEnemy(combat, source, maxDistance = Infinity, leaderReach = Infinity) {
   let best = null;
   let bestDistance = maxDistance;
   for (const enemy of combat.enemies) {
     if (!livingEnemy(enemy)) continue;
     const current = distance(source, enemy);
+    if (leaderReach !== Infinity && distance(combat.party[0], enemy) > leaderReach) continue;
     if (current <= bestDistance) {
       best = enemy;
       bestDistance = current;
@@ -688,8 +689,8 @@ function combatPositionTarget(combat, actor, anchor) {
   }
 
   const noticeRange = group === 'tank' ? tuning.tankNoticeRange : tuning.meleeNoticeRange;
-  const enemy = nearestEnemy(combat, actor, noticeRange);
-  if (!enemy || distance(combat.party[0], enemy) > tuning.circleRadius + attackRange) return anchor;
+  const enemy = nearestEnemy(combat, actor, noticeRange, tuning.circleRadius + attackRange);
+  if (!enemy) return anchor;
   const preferredRange = Math.max(tuning.minFrontlineRange, attackRange * tuning.rangeRatio);
   if (distance(anchor, enemy) <= preferredRange) return anchor;
   return pointAtCombatRange(combat, enemy, anchor, preferredRange);

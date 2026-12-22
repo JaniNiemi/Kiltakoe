@@ -14,7 +14,7 @@ const ENEMY_BASES = {
 
 const FORMATION_TEMPLATES = {
   tank: [
-    { forward: 32, side: 0 },
+    { forward: 26, side: 0 },
     { forward: 24, side: -24 },
     { forward: 24, side: 24 },
     { forward: -24, side: 0 },
@@ -26,10 +26,10 @@ const FORMATION_TEMPLATES = {
     { forward: 4, side: 29 },
   ],
   back: [
-    { forward: -24, side: -20 },
-    { forward: -24, side: 20 },
-    { forward: -42, side: -30 },
-    { forward: -42, side: 30 },
+    { forward: -20, side: -20 },
+    { forward: -20, side: 20 },
+    { forward: -38, side: -11 },
+    { forward: -38, side: 11 },
   ],
 };
 
@@ -292,17 +292,17 @@ test('role geometry places vanguard in front and ranged/support classes behind',
   settleFormation(state, combat);
   const [vanguard, ranger, mender, arcanist] = companions;
   const vanguardOffset = localOffset(combat, vanguard);
-  assertClose(vanguardOffset.forward, 32, 0.06);
+  assertClose(vanguardOffset.forward, 26, 0.06);
   assertClose(vanguardOffset.side, 0, 0.06);
   for (const actor of [ranger, mender, arcanist]) {
     assert.ok(localOffset(combat, actor).forward < 0, `${actor.classId} should be behind the leader`);
   }
-  assertClose(localOffset(combat, ranger).forward, -24, 0.06);
+  assertClose(localOffset(combat, ranger).forward, -20, 0.06);
   assertClose(localOffset(combat, ranger).side, -20, 0.06);
-  assertClose(localOffset(combat, mender).forward, -24, 0.06);
+  assertClose(localOffset(combat, mender).forward, -20, 0.06);
   assertClose(localOffset(combat, mender).side, 20, 0.06);
-  assertClose(localOffset(combat, arcanist).forward, -42, 0.06);
-  assertClose(localOffset(combat, arcanist).side, -30, 0.06);
+  assertClose(localOffset(combat, arcanist).forward, -38, 0.06);
+  assertClose(localOffset(combat, arcanist).side, -11, 0.06);
 });
 
 test('rogue keeps its front/flank local slot as formation direction rotates', () => {
@@ -417,11 +417,11 @@ test('far followers use the exact distance catch-up multiplier and 4x cap', () =
   assertClose(distance(nearStart, actor), 225 / 60);
   assertClose(formationError(combat, 1), 28.25);
 
-  actor.x = leader.x - 64;
+  actor.x = leader.x - 40;
   actor.y = leader.y;
   const farStart = { x: actor.x, y: actor.y };
   tick(state, 1 / 60, new Set());
-  assertClose(distance(farStart, actor), 400 / 60);
+  assertClose(distance(farStart, actor), (125 + 100 * 66 / 32) / 60);
 });
 
 test('settled followers keep bounded error during continuous normal movement', () => {
@@ -490,7 +490,7 @@ test('front-line companions approach the closest reachable enemy and stop inside
   const { state, combat, leader, companions } = isolateFormation(fixture({ classes: ['vanguard'] }));
   const vanguard = companions[0];
   settleFormation(state, combat);
-  const close = neutralizeEnemy(makeEnemy('grunt', leader.x + 90, leader.y, { id: 'close', hp: 1000 }));
+  const close = neutralizeEnemy(makeEnemy('grunt', leader.x + 72, leader.y, { id: 'close', hp: 1000 }));
   const far = neutralizeEnemy(makeEnemy('grunt', leader.x + 105, leader.y, { id: 'far', hp: 1000 }));
   combat.enemies = [far, close];
   const startDistance = distance(vanguard, close);
@@ -502,7 +502,7 @@ test('front-line companions approach the closest reachable enemy and stop inside
   assert.ok(distance(vanguard, close) < startDistance, 'vanguard approaches the closest enemy');
   assertClose(distance(vanguard, close), Math.max(16, vanguard.range * 0.82), 0.05);
   assert.ok(distance(vanguard, close) <= vanguard.range);
-  assert.ok(distance(vanguard, leader) <= 64.0001, 'vanguard remains inside the player circle');
+  assert.ok(distance(vanguard, leader) <= 40.0001, 'vanguard remains inside the player circle');
   assert.equal(state.rng.state, rngState, 'movement consumes no RNG');
   assert.equal(state.nextId, nextId, 'movement creates no IDs');
 });
@@ -526,7 +526,7 @@ test('rogue dynamic engagement preserves dagger range and attack behavior', () =
   const { state, combat, leader, companions } = isolateFormation(fixture({ classes: ['rogue'] }));
   const rogue = companions[0];
   settleFormation(state, combat);
-  const enemy = neutralizeEnemy(makeEnemy('grunt', leader.x + 80, leader.y, { hp: 1000 }));
+  const enemy = neutralizeEnemy(makeEnemy('grunt', leader.x + 60, leader.y, { hp: 1000 }));
   combat.enemies = [enemy];
   const startDistance = distance(rogue, enemy);
 
@@ -535,7 +535,7 @@ test('rogue dynamic engagement preserves dagger range and attack behavior', () =
   assert.ok(distance(rogue, enemy) < startDistance);
   assertClose(distance(rogue, enemy), Math.max(16, rogue.range * 0.82), 0.05);
   assert.ok(distance(rogue, enemy) <= rogue.range);
-  assert.ok(distance(rogue, leader) <= 64.0001);
+  assert.ok(distance(rogue, leader) <= 40.0001);
   rogue.attackTimer = 0;
   combat.projectiles = [];
   tick(state, 1 / 60, new Set());
@@ -559,7 +559,7 @@ test('backline allies kite locally away from threats without leaving the player 
     assertClose(distance(actor, anchor), 40, 0.05);
     assert.ok(distance(actor, enemy) > startClearance, `${classId} gains enemy clearance`);
     assert.ok(distance(actor, enemy) <= actor.range, `${classId} can still attack`);
-    assert.ok(distance(actor, leader) <= 64.0001, `${classId} stays near the player`);
+    assert.ok(distance(actor, leader) <= 40.0001, `${classId} stays near the player`);
     assert.equal(state.rng.state, rngState);
   }
 });
@@ -594,7 +594,7 @@ test('backline corner fallback finds deterministic clearance without RNG', () =>
   settleDynamicCompanion(state, combat, 1);
 
   assert.ok(distance(ranger, enemy) > 0, 'corner fallback finds a clear position');
-  assert.ok(distance(ranger, leader) <= 64.0001);
+  assert.ok(distance(ranger, leader) <= 40.0001);
   const settledX = ranger.x;
   const settledY = ranger.y;
   for (let step = 0; step < 12; step += 1) tick(state, 1 / 60, new Set());
@@ -626,7 +626,7 @@ test('dynamic companions keep attack positioning and the player circle during a 
     tick(state, dt, new Set(['Space']));
     for (const actor of companions) {
       assert.ok(Number.isFinite(actor.x) && Number.isFinite(actor.y));
-      assert.ok(distance(actor, leader) <= 64.0001, `${actor.classId} stays inside the dash circle`);
+      assert.ok(distance(actor, leader) <= 40.0001, `${actor.classId} stays inside the dash circle`);
     }
   }
 
@@ -636,7 +636,7 @@ test('dynamic companions keep attack positioning and the player circle during a 
   assert.equal(state.rng.state, rngState);
 });
 
-test('stationary living companions are hard-clamped to the 64px player circle', () => {
+test('stationary living companions are hard-clamped to the 40px player circle', () => {
   const { state, combat, leader, companions } = fixture({ classes: ['vanguard'] });
   const actor = companions[0];
   combat.enemies = [];
@@ -649,12 +649,12 @@ test('stationary living companions are hard-clamped to the 64px player circle', 
 
   tick(state, 1 / 60, new Set());
 
-  assertClose(actor.x, 304, 0.0001);
+  assertClose(actor.x, 280, 0.0001);
   assertClose(actor.y, 135, 0.0001);
-  assertClose(distance(actor, leader), 64, 0.0001);
+  assertClose(distance(actor, leader), 40, 0.0001);
 });
 
-test('companion skills cannot move a living ally outside the 64px player circle', () => {
+test('companion skills cannot move a living ally outside the 40px player circle', () => {
   const { state, combat, leader, companions } = fixture({ classes: ['rogue'] });
   const rogue = companions[0];
   disableParty(combat);
@@ -665,16 +665,16 @@ test('companion skills cannot move a living ally outside the 64px player circle'
   rogue.x = 300;
   rogue.y = 135;
   rogue.level = 3;
-  combat.enemies = [neutralizeEnemy(makeEnemy('grunt', 290, 135, { hp: 1000 }))];
+  combat.enemies = [neutralizeEnemy(makeEnemy('grunt', 270, 135, { hp: 1000 }))];
   rogue.skillTimers.backstab = 999;
   rogue.skillTimers.smoke_step = 0;
 
   tick(state, 1 / 60, new Set());
 
   assert.ok(rogue.skillTimers.smoke_step > 0, 'the rogue smoke-step skill triggered');
-  assertClose(rogue.x, 304, 0.0001);
+  assertClose(rogue.x, 280, 0.0001);
   assertClose(rogue.y, 135, 0.0001);
-  assertClose(distance(rogue, leader), 64, 0.0001);
+  assertClose(distance(rogue, leader), 40, 0.0001);
 });
 
 test('formation companions retain automatic basic attacks and unlocked skills', () => {
@@ -684,7 +684,7 @@ test('formation companions retain automatic basic attacks and unlocked skills', 
   combat.enemies = [enemy];
   leader.x = 240;
   leader.y = 120;
-  vanguard.x = 282;
+  vanguard.x = 278;
   vanguard.y = 120;
   disableActor(leader);
   disableActor(vanguard);
@@ -693,7 +693,7 @@ test('formation companions retain automatic basic attacks and unlocked skills', 
   tick(state, 1 / 60, new Set());
   assert.ok(enemy.hp < 1000);
   assert.ok(vanguard.attackTimer > 0);
-  assert.equal(vanguard.x, 282);
+  assert.equal(vanguard.x, 278);
   assert.equal(vanguard.y, 120);
 
   enemy.hp = 1000;
@@ -1113,4 +1113,36 @@ test('final-boss success after leader loss is terminal victory with New Run only
   assert.equal(state.phase, 'guild');
   assert.equal(state.combat, null);
   assert.equal(state.lastReward, null);
+});
+
+test('front line ignores an unreachable enemy even if it is closer to the companion', () => {
+  const { state, combat, leader, companions } = isolateFormation(fixture());
+  settleFormation(state, combat);
+  const outside = neutralizeEnemy(makeEnemy('grunt', leader.x + 84, leader.y, { id: 'outside' }));
+  const reachable = neutralizeEnemy(makeEnemy('grunt', leader.x, leader.y + 60, { id: 'reachable' }));
+  combat.enemies = [outside, reachable];
+  const [tank] = companions;
+  assert.ok(distance(tank, outside) < distance(tank, reachable));
+  settleDynamicCompanion(state, combat, 1);
+  assert.ok(distance(tank, reachable) <= tank.range);
+  assert.ok(distance(tank, leader) <= 40.0001);
+});
+
+test('a full party starts inside the tighter circle and stays inside at arena corners', () => {
+  const { state, combat, leader, companions } = fixture({ classes: ['vanguard', 'rogue', 'ranger', 'mender'] });
+  disableParty(combat);
+  combat.enemies = [];
+  for (const actor of companions) assert.ok(distance(leader, actor) <= 40.0001);
+  for (const x of [leader.r, WORLD.WIDTH - leader.r]) {
+    for (const y of [leader.r, WORLD.HEIGHT - leader.r]) {
+      Object.assign(leader, { x, y });
+      for (const actor of companions) Object.assign(actor, { x: 240, y: 135 });
+      tick(state, 1 / 60, new Set());
+      for (const actor of companions) {
+        assert.ok(distance(leader, actor) <= 40.0001);
+        assert.ok(actor.x >= actor.r && actor.x <= WORLD.WIDTH - actor.r);
+        assert.ok(actor.y >= actor.r && actor.y <= WORLD.HEIGHT - actor.r);
+      }
+    }
+  }
 });

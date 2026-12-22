@@ -82,7 +82,7 @@ export const CLASS_DEFS = Object.freeze({
     id: 'vanguard', name: 'Vanguard', role: 'tank', color: '#7aa7d9', accent: '#d7e6ff',
     description: 'A durable front-line fighter who protects nearby allies.',
     baseStats: { might: 4, agility: 2, spirit: 4, intellect: 1 },
-    base: { hp: 170, damage: 11, speed: 62, range: 42, interval: 0.95, projectile: false, heal: 0 },
+    base: { hp: 190, damage: 11, speed: 62, range: 42, interval: 0.95, projectile: false, heal: 0 },
     skills: [
       { id: 'shield_bash', name: 'Shield Bash', unlockLevel: 1, cooldown: 4, kind: 'aoe', power: 1.25, radius: 30 },
       { id: 'guardian', name: 'Guardian', unlockLevel: 3, cooldown: 10, kind: 'guard', power: 0.35, threshold: 0.6 },
@@ -122,7 +122,7 @@ export const CLASS_DEFS = Object.freeze({
     id: 'rogue', name: 'Rogue', role: 'melee', color: '#e58b6f', accent: '#ffd0b5',
     description: 'A fast melee adventurer who punishes isolated enemies and escapes danger.',
     baseStats: { might: 4, agility: 5, spirit: 1, intellect: 2 },
-    base: { hp: 105, damage: 15, speed: 88, range: 30, interval: 0.65, projectile: true, projectileKind: 'dagger', heal: 0 },
+    base: { hp: 125, damage: 15, speed: 88, range: 30, interval: 0.65, projectile: true, projectileKind: 'dagger', heal: 0 },
     skills: [
       { id: 'backstab', name: 'Backstab', unlockLevel: 1, cooldown: 2.5, kind: 'aoe', power: 1.5, radius: 25 },
       { id: 'smoke_step', name: 'Smoke Step', unlockLevel: 3, cooldown: 8, kind: 'dash', power: 1 },
