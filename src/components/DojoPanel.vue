@@ -1,4 +1,5 @@
 <script setup>
+import PixelArt from './PixelArt.vue';
 import { CLASS_DEFS, RUN, dojoCost } from '../game/config.js';
 
 const props = defineProps({
@@ -33,34 +34,30 @@ function trainingReason(actor) {
   <section class="hub-section pixel-panel" aria-labelledby="dojo-title">
     <div class="section-heading">
       <div>
-        <p class="eyebrow">The Ember Dojo</p>
-        <h2 id="dojo-title">Train the company</h2>
-        <p>Spend gold for one direct character level. Training uses gold only and cannot raise a character above level {{ RUN.MAX_CHARACTER_LEVEL }}.</p>
+        <h2 id="dojo-title">Ember Dojo</h2>
+        <p>Train one level at a time · Maximum level {{ RUN.MAX_CHARACTER_LEVEL }}</p>
       </div>
-      <span class="tag gold">Available {{ gold }} gold</span>
-    </div>
-
-    <div class="dojo-banner">
-      <span class="dojo-emblem" aria-hidden="true">D</span>
-      <div>
-        <h3>Direct instruction | level cap {{ RUN.MAX_CHARACTER_LEVEL }}</h3>
-        <p>Training costs {{ RUN.DOJO_COST_MULTIPLIER }} gold times the companion's current level. Automatic skills unlock at character levels 1 and 3.</p>
-      </div>
+      <span class="muted">Cost per level · {{ RUN.DOJO_COST_MULTIPLIER }} gold × current level</span>
     </div>
 
     <div v-if="party.length" class="dojo-list">
-      <article v-for="actor in party" :key="actor.id" class="dojo-card">
+      <article v-for="actor in party" :key="actor.id" class="dojo-card" :style="{ '--class-color': CLASS_DEFS[actor.classId].color }">
+        <PixelArt :portrait="actor.classId" />
         <div>
-          <h3>{{ actor.name }} <span class="muted">| {{ className(actor) }}</span></h3>
-          <p>Current level {{ actor.level }} / {{ RUN.MAX_CHARACTER_LEVEL }}<template v-if="actor.xp !== undefined"> | {{ actor.xp }} character XP</template></p>
+          <h3>{{ actor.name }}</h3>
+          <p>{{ className(actor) }} · Lv {{ actor.level }} · {{ actor.xp }} XP</p>
           <div class="level-pips" :aria-label="`Character level ${actor.level} of ${RUN.MAX_CHARACTER_LEVEL}`">
             <span v-for="level in RUN.MAX_CHARACTER_LEVEL" :key="level" :class="{ filled: level <= actor.level }" />
           </div>
         </div>
+        <div class="dojo-skills">
+          <span v-for="skill in CLASS_DEFS[actor.classId].skills" :key="skill.id" :class="{ unlocked: actor.level >= skill.unlockLevel }">
+            {{ actor.level >= skill.unlockLevel ? '✓' : 'Lv ' + skill.unlockLevel }} {{ skill.name }}
+          </span>
+        </div>
         <div class="dojo-cost">
-          <small>{{ atCap(actor) ? 'Level cap' : 'Training cost' }}</small>
-          {{ atCap(actor) ? 'MAX' : `${costFor(actor)} gold` }}
-          <small :id="`dojo-reason-${actor.id}`" class="dojo-reason">{{ trainingReason(actor) }}</small>
+          <strong v-if="!atCap(actor)"><PixelArt icon="gold" />{{ costFor(actor) }} gold</strong>
+          <small :id="`dojo-reason-${actor.id}`" class="dojo-reason">{{ gold < costFor(actor) && !atCap(actor) ? trainingReason(actor) : '' }}</small>
         </div>
         <button
           class="pixel-button primary"

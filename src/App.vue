@@ -1,9 +1,9 @@
 <script setup>
+import PixelArt from './components/PixelArt.vue';
 import { computed, reactive, ref } from 'vue';
 import { act, createRun } from './game/engine.js';
 import { makeSeed } from './game/rng.js';
 import {
-  STORY_DEFS,
   partyCapForLevel,
   playerLevelForXp,
   rerollCost,
@@ -37,22 +37,12 @@ const currentRerollCost = computed(() => rerollCost(state.rerolls || 0));
 const selectedQuest = computed(() => (
   (state.questBoard || []).find((quest) => quest.id === state.selectedQuestId) || null
 ));
-const statusMessage = computed(() => state.message || 'Welcome to Kiltakoe. Choose a contract, prepare your company, and swear the Ember Oath.');
-const statusTone = computed(() => {
-  if (state.phase === 'defeat') return 'error';
-  if (state.phase === 'result' || state.phase === 'victory') return 'success';
-  return noticeTone.value;
-});
-const storyLabel = computed(() => {
-  if (state.story && STORY_DEFS[state.story]) return STORY_DEFS[state.story].name;
-  const weights = state.storyWeights || {};
-  const leading = Object.entries(weights).sort((a, b) => b[1] - a[1])[0];
-  return leading && leading[1] > 0 ? `${STORY_DEFS[leading[0]]?.name || leading[0]} - forming` : 'Story unwritten';
-});
+const statusMessage = computed(() => noticeTone.value ? state.message : '');
 
 function dispatch(action, payload = {}) {
   const result = act(state, action, payload);
   noticeTone.value = result.ok ? 'success' : 'error';
+  if (result.ok && (action === 'selectQuest' || action === 'newRun')) noticeTone.value = '';
   if (result.ok && (action === 'continue' || action === 'newRun')) activeTab.value = 'quests';
   return result;
 }
@@ -68,13 +58,13 @@ function startSelectedQuest() {
     <GuildHeader v-if="state.phase === 'guild' || state.phase === 'action'" :state="state" />
 
     <div
-      v-if="statusMessage && state.phase !== 'action'"
+      v-if="state.phase === 'guild'"
       class="status-notice"
-      :class="statusTone"
+      :class="noticeTone"
       role="status"
       aria-live="polite"
     >
-      <span class="notice-icon" aria-hidden="true" />
+      <span v-if="statusMessage" class="notice-icon" aria-hidden="true" />
       <span>{{ statusMessage }}</span>
     </div>
 
@@ -93,7 +83,7 @@ function startSelectedQuest() {
             :aria-controls="`${tab.id}-panel`"
             @click="activeTab = tab.id"
           >
-            {{ tab.label }}
+            <PixelArt :icon="tab.id" />{{ tab.label }}
           </button>
         </div>
 
@@ -114,7 +104,7 @@ function startSelectedQuest() {
             :class="{ warning: !selectedQuest }"
             role="status"
           >
-            {{ selectedQuest ? 'Quest selected - ready.' : 'No quest selected.' }}
+            {{ selectedQuest ? 'Ready' : 'Select a quest first' }}
           </span>
         </div>
 
@@ -131,7 +121,7 @@ function startSelectedQuest() {
             :aria-controls="`${tab.id}-panel`"
             @click="activeTab = tab.id"
           >
-            {{ tab.label }}
+            <PixelArt :icon="tab.id" />{{ tab.label }}
           </button>
         </div>
       </nav>
@@ -151,7 +141,6 @@ function startSelectedQuest() {
             :gold="state.gold"
             :quest-index="state.questIndex || 0"
             :total-quests="state.questsBeforeBoss"
-            :story-label="storyLabel"
             @select-quest="dispatch('selectQuest', $event)"
             @reroll-board="dispatch('rerollBoard', $event)"
           />

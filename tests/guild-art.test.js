@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CLASS_DEFS, ITEM_SLOT_TYPES, STORY_DEFS } from '../src/game/config.js';
+import { GUILD_ICONS, paintStory } from '../src/render/guild-art.js';
+import { paintIcon, paintPortrait } from '../src/render/pixel.js';
+
+function record(paint) {
+  const calls = [];
+  paint({
+    imageSmoothingEnabled: false,
+    fillRect(x, y, w, h) {
+      assert.ok([x, y, w, h].every(Number.isInteger));
+      assert.ok(w > 0 && h > 0);
+      assert.match(this.fillStyle, /^#[0-9a-f]{6}$/i);
+      calls.push([x, y, w, h, this.fillStyle]);
+    },
+  });
+  assert.ok(calls.length > 0);
+  return calls;
+}
+
+test('every equipment type has a distinct 16px icon with a rarity accent', () => {
+  for (const rows of Object.values(GUILD_ICONS)) {
+    assert.equal(rows.length, 16);
+    for (const row of rows) assert.equal(row.length, 16);
+  }
+  const shapes = new Set();
+  for (const key of [...ITEM_SLOT_TYPES, 'staff', 'maul', 'focus']) {
+    const rows = GUILD_ICONS[key];
+    const calls = record(ctx => paintIcon(ctx, rows, '#123456'));
+    assert.ok(calls.some(pixel => pixel[4] === '#123456'), key);
+    shapes.add(rows.join(''));
+  }
+  assert.equal(shapes.size, ITEM_SLOT_TYPES.length + 3);
+});
+
+test('each class portrait fits the guild frame including weapon pixels', () => {
+  const portraits = new Set();
+  for (const id of Object.keys(CLASS_DEFS)) {
+    const calls = record(ctx => paintPortrait(ctx, id));
+    assert.ok(calls.every(([x, y]) => x >= 0 && x < 20 && y >= 0 && y < 20), id);
+    portraits.add(JSON.stringify(calls));
+  }
+  assert.equal(portraits.size, Object.keys(CLASS_DEFS).length);
+});
+
+test('story art is deterministic and distinct across the three campaigns', () => {
+  const banners = new Set();
+  for (const story of Object.keys(STORY_DEFS)) {
+    const paint = ctx => paintStory(ctx, story, 'clear');
+    const calls = record(paint);
+    assert.deepEqual(record(paint), calls);
+    banners.add(JSON.stringify(calls));
+  }
+  assert.equal(banners.size, 3);
+});

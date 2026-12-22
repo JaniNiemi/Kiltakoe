@@ -1,4 +1,5 @@
 <script setup>
+import PixelArt from './PixelArt.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { tick } from '../game/engine.js';
 import { createPixelRenderer } from '../render/pixel.js';
@@ -48,12 +49,12 @@ const dashStatus = computed(() => {
 const dashDescription = computed(() => (
   leaderDown.value
     ? 'Movement and dash unavailable.'
-    : 'Space: dash without damage; brief invulnerability.'
+    : 'Brief invulnerability · No damage dealt.'
 ));
 const controlsDescription = computed(() => (
   leaderDown.value
     ? 'Companions pursue objective. Pause available.'
-    : 'Attacks and class skills are automatic.'
+    : 'Auto-attacks & skills'
 ));
 const canvasLabel = computed(() => (
   leaderDown.value
@@ -206,9 +207,8 @@ onBeforeUnmount(() => {
   <section class="action-shell" aria-labelledby="action-title">
     <div class="action-heading">
       <div>
-        <p class="eyebrow">Live guild contract</p>
-        <h2 id="action-title">{{ quest.title || quest.name || 'Quest in progress' }}</h2>
-        <p>{{ quest.description || QUEST_TYPE_DEFS[quest.type]?.description || 'Lead the party. Attacks and class skills are automatic.' }}</p>
+        <h2 id="action-title"><PixelArt :icon="quest.type === 'clear' ? 'weapon' : quest.type" />{{ quest.title || quest.name || 'Quest in progress' }}</h2>
+        <p v-if="quest.type === 'collect'">Touch a relic to recover it. The next one appears after a short delay.</p>
       </div>
       <div class="objective-card">
         <small>{{ objective.label }}</small>
@@ -247,7 +247,7 @@ onBeforeUnmount(() => {
             class="party-hp-row"
             :class="{ downed: isDowned(actor) }"
           >
-            <span :title="`${actor.name} | ${className(actor)}`">{{ actor.name }}</span>
+            <span :title="`${actor.name} | ${className(actor)}`"><PixelArt :portrait="actor.classId" />{{ actor.name }}</span>
             <div class="pixel-meter" role="progressbar" :aria-label="`${actor.name} health`" :aria-valuenow="hpFor(actor)" aria-valuemin="0" :aria-valuemax="maxHpFor(actor)">
               <span :style="{ width: `${hpPercent(actor)}%` }" />
             </div>

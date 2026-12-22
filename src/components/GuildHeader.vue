@@ -1,4 +1,5 @@
 <script setup>
+import PixelArt from './PixelArt.vue';
 import { computed } from 'vue';
 import {
   PLAYER_LEVEL_THRESHOLDS,
@@ -21,7 +22,7 @@ const storyLabel = computed(() => {
   if (props.state.story && STORY_DEFS[props.state.story]) return STORY_DEFS[props.state.story].name;
   const weights = props.state.storyWeights || {};
   const leading = Object.entries(weights).sort((a, b) => b[1] - a[1])[0];
-  return leading && leading[1] > 0 ? `${STORY_DEFS[leading[0]]?.name || leading[0]} - forming` : 'The oath awaits its first chapter';
+  return leading && leading[1] > 0 ? `${STORY_DEFS[leading[0]]?.name || leading[0]} - forming` : 'Story unwritten';
 });
 const xpFloor = computed(() => PLAYER_LEVEL_THRESHOLDS[playerLevel.value - 1] || 0);
 const xpCeiling = computed(() => PLAYER_LEVEL_THRESHOLDS[playerLevel.value] ?? xpFloor.value);
@@ -38,29 +39,29 @@ const isFinalBoss = computed(() => totalQuests.value > 0 && questIndex.value >= 
 <template>
   <header class="guild-header">
     <div class="brand-block">
-      <div class="brand-sigil" aria-hidden="true"><span>K</span></div>
+      <PixelArt icon="roster" color="#a63748" class="brand-sigil" />
       <div>
+        <h1>Kiltakoe</h1>
         <p class="eyebrow">The Ember Oath</p>
-        <h1>Kiltakoe <span>Guild</span></h1>
       </div>
     </div>
 
     <div class="header-resources" aria-label="Guild resources">
       <div class="resource gold-resource">
-        <span class="resource-icon gold-icon" aria-hidden="true" />
+        <PixelArt icon="gold" />
         <span><small>Gold</small><strong>{{ state.gold ?? 0 }}</strong></span>
       </div>
       <div class="resource fame-resource">
-        <span class="resource-icon fame-icon" aria-hidden="true" />
-        <span><small>Fame - Tier {{ fameTierFor(state.fame || 0) }}</small><strong>{{ state.fame ?? 0 }}</strong></span>
+        <PixelArt icon="fame" />
+        <span><small>Fame · Tier {{ fameTierFor(state.fame || 0) }}</small><strong>{{ state.fame ?? 0 }}</strong></span>
       </div>
       <div class="resource">
-        <span class="resource-icon party-icon" aria-hidden="true" />
+        <PixelArt icon="roster" />
         <span><small>Party</small><strong>{{ partyCount }} / {{ partyCap }}</strong></span>
       </div>
       <div class="resource">
-        <span class="resource-icon inventory-icon" aria-hidden="true" />
-        <span><small>Inventory</small><strong>{{ inventoryCount }} / {{ RUN.INVENTORY_LIMIT }}</strong></span>
+        <PixelArt icon="merchant" />
+        <span><small>Bag</small><strong>{{ inventoryCount }} / {{ RUN.INVENTORY_LIMIT }}</strong></span>
       </div>
     </div>
 
@@ -73,7 +74,6 @@ const isFinalBoss = computed(() => totalQuests.value > 0 && questIndex.value >= 
         <span :style="{ width: `${xpPercent}%` }" />
       </div>
       <div class="story-line">
-        <span class="story-rune" aria-hidden="true" />
         <span>{{ storyLabel }}</span>
         <span class="quest-count">{{ isFinalBoss ? 'Final boss' : `Quest ${questNumber} / ${totalQuests}` }}</span>
       </div>

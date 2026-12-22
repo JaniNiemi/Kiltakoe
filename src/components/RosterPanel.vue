@@ -1,9 +1,12 @@
 <script setup>
+import PixelArt from './PixelArt.vue';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import {
   CLASS_DEFS,
   EQUIPMENT_SLOTS,
   RUN,
+  partyCapForLevel,
+  PLAYER_LEVEL_THRESHOLDS,
   STAT_DEFS,
   STAT_KEYS,
   deriveCombatStats,
@@ -37,7 +40,14 @@ const statGuideCloseButton = ref(null);
 
 const selectedActor = computed(() => props.party.find((actor) => actor.id === selectedActorId.value) || props.party[0] || null);
 const selectedSlot = computed(() => EQUIPMENT_SLOTS.find((slot) => slot.id === selectedSlotId.value) || EQUIPMENT_SLOTS[0]);
+const equipped = computed(() => equipmentItem(selectedActor.value, selectedSlotId.value));
 const partyFull = computed(() => props.party.length >= props.partyCap);
+const nextSlotLevel = computed(() => PLAYER_LEVEL_THRESHOLDS.findIndex(
+  (_, index) => partyCapForLevel(index + 1) > props.partyCap,
+) + 1);
+const slotCounts = computed(() => Object.fromEntries(EQUIPMENT_SLOTS.map((slot) => [
+  slot.id, props.inventory.filter((item) => fitsEquipmentSlot(item, slot.id)).length,
+])));
 const slotInventory = computed(() => props.inventory.filter((item) => fitsEquipmentSlot(item, selectedSlotId.value)));
 const selectedItem = computed(() => (
   slotInventory.value.find((item) => item.id === selectedItemId.value) || slotInventory.value[0] || null
@@ -82,6 +92,10 @@ onBeforeUnmount(() => {
 
 function classDef(actor) {
   return CLASS_DEFS[actor?.classId] || CLASS_DEFS.leader;
+}
+
+function affixText(item) {
+  return affixEntries(item).map(({ label, value }) => label + ' ' + value).join(' · ');
 }
 
 function statsFor(actor) {
@@ -135,11 +149,9 @@ function companionRole(actor) {
   <section class="hub-section pixel-panel roster-panel" aria-labelledby="roster-title">
     <div class="section-heading">
       <div>
-        <p class="eyebrow">Oathbound company</p>
         <h2 id="roster-title">Roster & equipment</h2>
-        <p>Select a companion, choose one of their eight gear slots, and equip matching inventory directly beside it.</p>
       </div>
-      <span class="tag gold">Party {{ party.length }} / {{ partyCap }}</span>
+      <span class="muted">Choose a hero → gear slot → item</span>
     </div>
 
     <div class="roster-layout">
@@ -157,10 +169,10 @@ function companionRole(actor) {
             :title="`${actor.name} | ${companionRole(actor)} | Level ${actor.level} | ${Math.round(combatFor(actor).maxHp)} HP | ${combatFor(actor).damage} damage`"
             @click="selectActor(actor)"
           >
-            <span class="class-portrait" aria-hidden="true">{{ classDef(actor).name.charAt(0) }}</span>
+            <PixelArt :portrait="actor.classId" />
             <span class="companion-card-copy">
               <strong>{{ actor.name }}</strong>
-              <small>{{ companionRole(actor) }} | Level {{ actor.level }}</small>
+              <small>{{ companionRole(actor) }} · Lv {{ actor.level }}</small>
             </span>
           </button>
         </div>
@@ -169,9 +181,10 @@ function companionRole(actor) {
 
       <section v-if="selectedActor" class="companion-workspace" aria-labelledby="selected-companion-title">
         <div class="selected-companion-header">
+          <PixelArt :portrait="selectedActor.classId" />
           <div>
             <h3 id="selected-companion-title">{{ selectedActor.name }}</h3>
-            <p>{{ companionRole(selectedActor) }} | Level {{ selectedActor.level }} | {{ Math.round(combatFor(selectedActor).maxHp) }} HP | {{ combatFor(selectedActor).damage }} damage</p>
+            <p>{{ Math.round(combatFor(selectedActor).maxHp) }} HP · {{ combatFor(selectedActor).damage }} DMG</p>
           </div>
           <div class="selected-companion-actions">
             <button
@@ -218,7 +231,7 @@ function companionRole(actor) {
         </p>
 
         <div class="gear-workspace-heading">
-          <h4>Gear slots | {{ selectedSlot.label }} selected</h4>
+          <h4>{{ selectedSlot.label }}</h4>
           <button
             class="pixel-button small"
             type="button"
@@ -238,23 +251,26 @@ function companionRole(actor) {
             type="button"
             :aria-pressed="selectedSlotId === slot.id"
             :title="equipmentItem(selectedActor, slot.id)?.name || `Empty ${slot.label} slot`"
+            :aria-label="slot.label + ', ' + (equipmentItem(selectedActor, slot.id)?.name || 'Empty') + ', ' + slotCounts[slot.id] + ' in bag'"
+            :style="{ '--gear': rarityColor(equipmentItem(selectedActor, slot.id)) }"
             @click="selectSlot(slot.id)"
           >
+            <PixelArt :icon="slot.accepts" :item="equipmentItem(selectedActor, slot.id)" />
+            <span v-if="slotCounts[slot.id]" class="slot-count">{{ slotCounts[slot.id] }}</span>
             <span class="slot-label">{{ slot.label }}</span>
-            <span class="slot-item-name" :style="{ color: equipmentItem(selectedActor, slot.id) ? rarityColor(equipmentItem(selectedActor, slot.id)) : undefined }">
-              {{ equipmentItem(selectedActor, slot.id)?.name || '- Empty -' }}
-            </span>
-            <span class="slot-item-meta">
-              {{ equipmentItem(selectedActor, slot.id) ? rarityName(equipmentItem(selectedActor, slot.id)) : slot.accepts }}
-            </span>
           </button>
         </div>
+        <div v-if="equipped" class="equipped-detail">
+          <strong :style="{ color: rarityColor(equipped) }">{{ rarityName(equipped) }} · {{ equipped.name }}</strong>
+          <span>{{ affixText(equipped) }}</span>
+        </div>
+        <div v-else class="equipped-detail muted">Empty {{ selectedSlot.label.toLowerCase() }} slot</div>
       </section>
 
       <aside class="inventory-workspace" aria-labelledby="inventory-title">
         <div class="inventory-workspace-header">
-          <h3 id="inventory-title" class="workspace-title">Shared inventory <span>{{ inventory.length }} / {{ RUN.INVENTORY_LIMIT }}</span></h3>
-          <p>{{ selectedSlot.label }} items | {{ slotInventory.length }} shown</p>
+          <h3 id="inventory-title" class="workspace-title">Inventory <span>{{ slotInventory.length }} matching</span></h3>
+          <p>{{ selectedSlot.label }} · {{ selectedActor?.name }}</p>
         </div>
         <template v-if="slotInventory.length">
           <div class="inventory-list roster-inventory-list" :aria-label="`${selectedSlot.label} inventory items`">
@@ -266,17 +282,20 @@ function companionRole(actor) {
               :style="{ '--rarity-color': rarityColor(item) }"
               type="button"
               :aria-pressed="selectedItem?.id === item.id"
-              :title="`${item.name} | ${rarityName(item)}`"
+              :title="item.name + ' · ' + affixText(item)"
+              :aria-label="item.name + ' · ' + rarityName(item) + ' · ' + affixText(item)"
               @click="selectedItemId = item.id"
             >
-              <strong :style="{ color: rarityColor(item) }">{{ item.name }}</strong>
+              <PixelArt :item="item" />
+              <span v-if="compatibility(item, selectedActor)" aria-hidden="true">!</span>
             </button>
           </div>
           <div v-if="selectedItem" class="inventory-detail">
+            <PixelArt :item="selectedItem" />
             <div class="inventory-detail-copy">
               <strong :style="{ color: rarityColor(selectedItem) }">{{ selectedItem.name }}</strong>
               <small>{{ rarityName(selectedItem) }} | {{ restrictionText(selectedItem) }}</small>
-              <small>{{ affixEntries(selectedItem).map((affix) => `${affix.label} ${affix.value}`).join(' | ') }}</small>
+              <small>{{ affixText(selectedItem) }}</small>
               <small v-if="compatibility(selectedItem, selectedActor)" class="danger-text">{{ compatibility(selectedItem, selectedActor) }}</small>
             </div>
             <button
@@ -289,33 +308,38 @@ function companionRole(actor) {
             </button>
           </div>
         </template>
-        <div v-else class="empty-state">No {{ selectedSlot.label.toLowerCase() }} items in inventory. Choose another gear slot or visit the merchant.</div>
-        <p class="inventory-help">Select a gear slot to filter this list. Unequip an item to move it to another companion.</p>
+        <div v-else class="empty-state">
+          <PixelArt :icon="selectedSlot.accepts" />
+          No matching gear. Try another slot or visit the merchant.
+        </div>
+        <p class="inventory-help">Unequip gear to move it between heroes.</p>
       </aside>
     </div>
 
     <section class="hire-workspace" aria-labelledby="hire-title">
       <div class="hire-workspace-heading">
         <h3 id="hire-title" class="workspace-title">Hire offers <span>{{ hireOffers.length }}</span></h3>
-        <span v-if="partyFull" class="hire-warning">Party cap reached. Dismiss a companion or gain a guild level before hiring.</span>
-        <span v-else class="muted">New companions join with their own stats and eight empty gear slots.</span>
+        <span v-if="partyFull" class="hire-warning">Party full. Dismiss a hero<template v-if="nextSlotLevel"> or reach guild level {{ nextSlotLevel }}</template>.</span>
       </div>
       <div v-if="hireOffers.length" class="hire-list">
         <article v-for="offer in hireOffers" :key="offer.id" class="hire-card">
+          <PixelArt :portrait="offer.classId" />
           <div>
             <h4>{{ offer.name }}</h4>
-            <p>Level {{ offer.level }} {{ classDef(offer).name }}</p>
-            <p>{{ STAT_KEYS.map((key) => `${key.slice(0, 3).toUpperCase()} ${offer.stats?.[key] ?? 0}`).join(' | ') }}</p>
+            <p>{{ classDef(offer).name }} · Lv {{ offer.level }}</p>
+            <div class="hire-stats">
+              <span v-for="key in STAT_KEYS" :key="key" :title="STAT_DEFS[key].label">{{ key.slice(0, 3) }} <b>{{ offer.stats[key] }}</b></span>
+            </div>
           </div>
           <div class="hire-buy">
-            <strong>{{ offer.price }} gold</strong>
+            <strong><PixelArt icon="gold" />{{ offer.price }}</strong>
             <button
               class="pixel-button small primary"
               type="button"
               :disabled="partyFull || gold < offer.price"
               @click="emit('hire', { offerId: offer.id })"
             >
-              Hire
+              {{ !partyFull && gold < offer.price ? `Need ${offer.price - gold}g` : 'Hire' }}
             </button>
           </div>
         </article>
