@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 
 import { createRun, act, tick } from '../src/game/engine.js';
 import { generateQuest } from '../src/game/generator.js';
-import { DEBUG_GOLD_GRANT } from '../src/game/debug.js';
+import { fameTierFor } from '../src/game/config.js';
+import { DEBUG_FAME_GRANT, DEBUG_GOLD_GRANT } from '../src/game/debug.js';
 
 function debug(state, command, payload = {}) {
   return act(state, 'debug', { command, ...payload });
@@ -86,6 +87,26 @@ test('debug gold uses the shared grant, preserves RNG and IDs, and is guild-only
   const gold = state.gold;
   assert.equal(debug(state, 'addGold').ok, false);
   assert.equal(state.gold, gold);
+});
+
+test('debug fame advances tiers in the guild without rerolling offers or changing rewards', () => {
+  const state = createRun({ seed: 7 });
+  const before = structuredClone(state);
+  assert.ok(debug(state, 'addFame').ok);
+  assert.equal(state.fame, before.fame + DEBUG_FAME_GRANT);
+  assert.equal(fameTierFor(state.fame), 2);
+  for (const key of ['rng', 'nextId', 'shop', 'questBoard', 'hireOffers', 'gold']) {
+    assert.deepEqual(state[key], before[key]);
+  }
+  const quest = startQuest(state);
+  const fame = state.fame;
+  assert.equal(debug(state, 'addFame').ok, false);
+  assert.equal(state.fame, fame);
+  assert.ok(debug(state, 'completeQuest').ok);
+  assert.equal(debug(state, 'addFame').ok, false);
+  assert.equal(state.fame, fame + quest.reward.fame);
+  assert.ok(act(state, 'newRun').ok);
+  assert.equal(state.fame, 0);
 });
 
 test('combat debug commands are rejected outside an active quest', () => {

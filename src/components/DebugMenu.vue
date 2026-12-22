@@ -1,6 +1,9 @@
 <script setup>
-import { computed, ref } from 'vue';
-import { DEBUG_GOLD_GRANT } from '../game/debug.js';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { gameAudio } from '../audio/game-audio.js';
+import { LUTE_THEME, MUSIC_TRACKS, SFX_DEFS } from '../audio/audio-config.js';
+import { BOSS_SCENE_IDS, SCENE_DEFS, STORY_DEFS } from '../game/config.js';
+import { DEBUG_FAME_GRANT, DEBUG_GOLD_GRANT } from '../game/debug.js';
 
 const props = defineProps({
   state: { type: Object, required: true },
@@ -13,6 +16,59 @@ const inAction = computed(() => (
 ));
 const leaderAI = computed(() => Boolean(props.state.debug && props.state.debug.leaderAI));
 const invulnerable = computed(() => Boolean(props.state.debug && props.state.debug.invulnerable));
+
+function displayName(id) {
+  return id === 'ui' ? 'UI' : id.replaceAll('-', ' ').replace(/\b\w/g, c => c.toUpperCase());
+}
+
+const bosses = Object.entries(BOSS_SCENE_IDS).map(([story, scene]) => ({
+  label: STORY_DEFS[story].antagonist, track: MUSIC_TRACKS[scene], boss: true,
+}));
+const musicGroups = [
+  { label: 'Final bosses', options: bosses },
+  { label: 'Tavern & outcomes', options: [
+    { label: 'Back by the Hearth', track: MUSIC_TRACKS.guild },
+    { label: 'Original lute', track: LUTE_THEME },
+    { label: 'Victory', track: MUSIC_TRACKS.victory },
+    { label: 'Defeat', track: MUSIC_TRACKS.defeat },
+  ] },
+  { label: 'Arenas', options: Object.keys(SCENE_DEFS).map(id => ({
+    label: displayName(id), track: MUSIC_TRACKS[id],
+  })) },
+];
+const music = ref(bosses[0]);
+const effect = ref('legendary');
+const previewLabel = ref('');
+const audioHint = ref('');
+
+function preview(isMusic) {
+  const started = isMusic
+    ? gameAudio.previewMusic(music.value.track, music.value.boss)
+    : gameAudio.previewEffect(effect.value);
+  audioHint.value = started ? '' : 'Turn sound on to preview.';
+  if (started) previewLabel.value = isMusic ? music.value.label : displayName(effect.value);
+}
+
+function stopPreview() {
+  gameAudio.endPreview();
+  previewLabel.value = '';
+  audioHint.value = '';
+}
+
+watch([open, () => props.state.phase], stopPreview, { flush: 'sync' });
+
+function toggleDebugMenu(event) {
+  if (event.key !== 'F3' || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  if (!event.repeat) open.value = !open.value;
+}
+
+// Capture F3 even when the audio selectors stop gameplay key events.
+onMounted(() => window.addEventListener('keydown', toggleDebugMenu, true));
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', toggleDebugMenu, true);
+  stopPreview();
+});
 
 function command(name) {
   emit('action', { command: name });
@@ -27,20 +83,8 @@ function toggle(name, key) {
 </script>
 
 <template>
-  <aside class="debug-menu" aria-label="Development debug tools">
-    <button
-      v-if="!open"
-      id="debug-toggle"
-      class="pixel-button debug-toggle"
-      type="button"
-      aria-controls="debug-panel"
-      :aria-expanded="open"
-      @click="open = true"
-    >
-      Debug
-    </button>
-
-    <section v-else id="debug-panel" class="debug-panel pixel-panel" aria-labelledby="debug-title">
+  <aside v-if="open" class="debug-menu" aria-label="Development debug tools" aria-keyshortcuts="F3">
+    <section id="debug-panel" class="debug-panel pixel-panel" aria-labelledby="debug-title">
       <header class="debug-header">
         <div>
           <p class="eyebrow">Development only</p>
@@ -95,15 +139,36 @@ function toggle(name, key) {
         </button>
       </div>
 
-      <button
-        id="debug-add-gold"
-        class="pixel-button small debug-gold"
-        type="button"
-        :disabled="state.phase !== 'guild'"
-        @click="command('addGold')"
-      >
-        Add {{ DEBUG_GOLD_GRANT }} gold
-      </button>
+      <div class="debug-grid">
+        <button id="debug-add-gold" class="pixel-button small" type="button"
+          :disabled="state.phase !== 'guild'" @click="command('addGold')">
+          Add {{ DEBUG_GOLD_GRANT }} gold
+        </button>
+        <button id="debug-add-fame" class="pixel-button small" type="button"
+          :disabled="state.phase !== 'guild'" @click="command('addFame')">
+          Add {{ DEBUG_FAME_GRANT }} fame
+        </button>
+      </div>
+
+      <section class="debug-audio" aria-label="Audio preview" @keydown.stop>
+        <label for="debug-music">Music</label>
+        <select id="debug-music" v-model="music">
+          <optgroup v-for="group in musicGroups" :key="group.label" :label="group.label">
+            <option v-for="option in group.options" :key="option.label" :value="option">{{ option.label }}</option>
+          </optgroup>
+        </select>
+        <button class="pixel-button small" type="button" aria-label="Play music" @click="preview(true)">Play</button>
+
+        <label for="debug-effect">Sound effect</label>
+        <select id="debug-effect" v-model="effect">
+          <option v-for="id in Object.keys(SFX_DEFS)" :key="id" :value="id">{{ displayName(id) }}</option>
+        </select>
+        <button class="pixel-button small" type="button" aria-label="Play sound effect" @click="preview(false)">Play</button>
+
+        <span role="status">{{ audioHint || (previewLabel ? 'Preview · ' + previewLabel : 'Game audio') }}</span>
+        <button class="pixel-button small" type="button" :disabled="!previewLabel"
+          aria-label="Resume game audio" @click="stopPreview">Resume</button>
+      </section>
 
       <p class="debug-status" role="status" aria-live="polite">{{ state.message }}</p>
     </section>
@@ -113,16 +178,7 @@ function toggle(name, key) {
 <style scoped>
 .debug-menu {
   position: fixed;
-  top: 45%;
-  right: 0;
   z-index: 90;
-}
-
-.debug-toggle {
-  min-height: 96px;
-  padding: 12px 7px;
-  writing-mode: vertical-rl;
-  font-size: 0.68rem;
 }
 
 .debug-panel {
@@ -186,15 +242,33 @@ function toggle(name, key) {
 }
 
 .debug-toggles .pixel-button,
-.debug-grid .pixel-button,
-.debug-gold {
+.debug-grid .pixel-button {
   width: 100%;
   padding-right: 8px;
   padding-left: 8px;
 }
 
-.debug-gold {
-  margin-bottom: 12px;
+.debug-audio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 9px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.debug-audio label {
+  grid-column: 1 / -1;
+  color: var(--gold);
+  font-weight: bold;
+}
+.debug-audio select {
+  min-width: 0;
+  padding: 7px;
+  border: 1px solid #665269;
+  color: var(--text);
+  background: #191523;
+  font: inherit;
 }
 
 .debug-status {

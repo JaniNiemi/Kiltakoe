@@ -6,6 +6,7 @@ import {
 } from './combat.js';
 
 export const DEBUG_GOLD_GRANT = 100;
+export const DEBUG_FAME_GRANT = 15;
 
 export function createDebugState() {
   return {
@@ -53,6 +54,11 @@ export function applyDebugAction(state, payload = {}) {
       if (state.phase !== 'guild') return reject('Debug gold can only be added in the guild.');
       state.gold += DEBUG_GOLD_GRANT;
       return ok(`Debug: added ${DEBUG_GOLD_GRANT} gold.`);
+    }
+    case 'addFame': {
+      if (state.phase !== 'guild') return reject('Debug fame can only be added in the guild.');
+      state.fame += DEBUG_FAME_GRANT;
+      return ok(`Debug: added ${DEBUG_FAME_GRANT} fame.`);
     }
     case 'reviveParty':
       if (problem) return reject(problem);
