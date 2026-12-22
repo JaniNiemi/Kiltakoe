@@ -46,6 +46,13 @@ test('a new run starts in the guild with the approved resources and generated of
   assert.equal(Object.keys(state.party[0].equipment).length, 8);
 });
 
+test('New Game initializes the menu state with one complete fresh run', () => {
+  const state = { phase: 'menu' };
+  assert.ok(act(state, 'newRun').ok);
+  const expected = createRun({ seed: state.seed });
+  assert.deepEqual(state, { ...expected, revision: 1, message: state.message });
+});
+
 test('board and shop rerolls share an escalating hub price', () => {
   const state = makeRun(456);
   const firstCost = rerollCost(state.rerolls);

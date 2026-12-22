@@ -90,4 +90,13 @@ onBeforeUnmount(() => {
   border-color: var(--gold);
   color: var(--gold);
 }
+.phase-menu .audio-toggle {
+  top: auto;
+  bottom: 4vh;
+  left: 4vw;
+  writing-mode: horizontal-tb;
+  min-height: 36px;
+  padding: 8px 16px;
+  background: #100f20;
+}
 </style>

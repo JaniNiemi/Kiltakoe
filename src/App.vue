@@ -1,8 +1,8 @@
 <script setup>
 import PixelArt from './components/PixelArt.vue';
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
-import { act, createRun } from './game/engine.js';
-import { makeSeed } from './game/rng.js';
+import { act } from './game/engine.js';
+import MainMenu from './components/MainMenu.vue';
 import {
   partyCapForLevel,
   playerLevelForXp,
@@ -24,7 +24,7 @@ import { createAudioSnapshot, deriveAudioEvents } from './audio/audio-events.js'
 if (new URLSearchParams(location.search).get('music') === 'lute') gameAudio.guildTrack = LUTE_THEME;
 
 const debugEnabled = import.meta.env.DEV;
-const state = reactive(createRun({ seed: makeSeed() }));
+const state = reactive({ phase: 'menu' });
 const activeTab = ref('quests');
 const roomVisible = ref(true);
 const noticeTone = ref('');
@@ -71,6 +71,11 @@ function dispatch(action, payload = {}) {
   return result;
 }
 
+// Both the title screen and the terminal result enter new-game setup here.
+function requestNewGame() {
+  dispatch('newRun');
+}
+
 function startSelectedQuest() {
   if (!selectedQuest.value) return;
   dispatch('startQuest', { questId: selectedQuest.value.id });
@@ -93,6 +98,7 @@ function startSelectedQuest() {
       <span>{{ statusMessage }}</span>
     </div>
 
+    <MainMenu v-if="state.phase === 'menu'" @new-game="requestNewGame" />
     <template v-if="state.phase === 'guild'">
       <nav class="hub-tabs" aria-label="Guild hub">
         <div class="hub-tab-group hub-tab-group-left" role="tablist" aria-label="Quest and party sections">
@@ -234,12 +240,12 @@ function startSelectedQuest() {
       :state="state"
       :phase="state.phase"
       @continue="dispatch('continue', $event)"
-      @new-run="dispatch('newRun', $event)"
+      @new-run="requestNewGame"
     />
-    <section v-else class="result-shell pixel-panel">
+    <section v-else-if="state.phase !== 'menu'" class="result-shell pixel-panel">
       <h2>Guild phase unavailable</h2>
       <p class="result-subtitle">The run is in an unrecognized phase. Start a new run to continue.</p>
-      <button class="pixel-button primary" type="button" @click="dispatch('newRun', {})">Begin new run</button>
+      <button class="pixel-button primary" type="button" @click="requestNewGame">Begin new run</button>
     </section>
 
     <DebugMenu
