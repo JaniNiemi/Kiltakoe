@@ -42,11 +42,22 @@ const CLASS_IDS = Object.freeze(Object.keys(CLASS_DEFS));
 // Fame changes the availability of rarities, while player level gates requirements.
 // The design does not prescribe exact content tables for each fame tier.
 const RARITY_WEIGHTS_BY_TIER = Object.freeze([
-  Object.freeze({ common: 70, uncommon: 25, rare: 5, epic: 0 }),
-  Object.freeze({ common: 40, uncommon: 35, rare: 20, epic: 5 }),
-  Object.freeze({ common: 20, uncommon: 35, rare: 35, epic: 10 }),
-  Object.freeze({ common: 8, uncommon: 27, rare: 45, epic: 20 }),
+  Object.freeze({ common: 70, uncommon: 25, rare: 5, epic: 0, legendary: 0 }),
+  Object.freeze({ common: 34, uncommon: 35, rare: 20, epic: 5, legendary: 6 }),
+  Object.freeze({ common: 15, uncommon: 30, rare: 35, epic: 10, legendary: 10 }),
+  Object.freeze({ common: 8, uncommon: 20, rare: 37, epic: 20, legendary: 15 }),
 ]);
+
+// Fixed bundles keep the high price tied to a reliable payoff, even at guild level one.
+const LEGENDARY_ITEMS = Object.freeze({
+  weapon: { name: 'Oathbreaker', price: 300, affixes: { damage: 18, crit: 0.2, skillPower: 0.35 } },
+  boots: { name: 'Wraithstep', price: 240, affixes: { speed: 24, haste: 0.32, maxHp: 36 } },
+  chest: { name: 'Black Sun Plate', price: 290, affixes: { maxHp: 90, armor: 8, spirit: 5 } },
+  gauntlets: { name: 'Titan Grips', price: 270, affixes: { might: 6, damage: 9, haste: 0.24 } },
+  helmet: { name: 'Ashen Crown', price: 260, affixes: { maxHp: 60, intellect: 6, skillPower: 0.4 } },
+  necklace: { name: 'Ember of Dawn', price: 250, affixes: { spirit: 7, skillPower: 0.45, haste: 0.22 } },
+  ring: { name: 'Eclipse Signet', price: 280, affixes: { damage: 12, haste: 0.3, crit: 0.18 } },
+});
 
 const SLOT_BASE_PRICES = Object.freeze({
   weapon: 18,
@@ -326,7 +337,7 @@ function itemAffixes(rng, options, slot, rarity, levelRequirement) {
   const count = options.affixCount === undefined || options.affixCount === null
     ? Math.min(pool.length, randomCount)
     : boundedInteger(options.affixCount, 1, pool.length, 1);
-  const scale = 1 + rarityIndex * 0.2 + (levelRequirement - 1) * 0.08;
+  const scale = (1 + rarityIndex * 0.2 + (levelRequirement - 1) * 0.08) * (RARITY_DEFS[rarity].affixScale ?? 1);
   const result = {};
 
   for (const affix of shuffle(rng, pool).slice(0, count)) {
@@ -417,8 +428,9 @@ export function generateItem(state, options = {}) {
   const rarity = itemRarity(state.rng, opts, tier);
   const levelRequirement = itemLevelRequirement(state, opts);
   const classRestriction = itemClassRestriction(state.rng, opts);
-  const affixes = itemAffixes(state.rng, opts, slot, rarity, levelRequirement);
-  const name = itemName(state.rng, opts, slot);
+  const legendary = rarity === 'legendary' ? LEGENDARY_ITEMS[slot] : null;
+  const affixes = legendary ? { ...legendary.affixes } : itemAffixes(state.rng, opts, slot, rarity, levelRequirement);
+  const name = legendary ? legendary.name : itemName(state.rng, opts, slot);
   const description = itemDescription(opts, rarity, slot, classRestriction, affixes);
 
   return {
@@ -429,7 +441,7 @@ export function generateItem(state, options = {}) {
     levelRequirement,
     classRestriction,
     affixes,
-    price: itemPrice(slot, rarity, levelRequirement, affixes),
+    price: legendary ? legendary.price : itemPrice(slot, rarity, levelRequirement, affixes),
     description,
   };
 }

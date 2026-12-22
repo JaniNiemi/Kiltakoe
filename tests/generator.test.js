@@ -176,7 +176,7 @@ test('reward reader returns exact offer values without consuming RNG', () => {
   assert.equal(state.rng.state, rngState);
 });
 
-test('quest offer rewards use the 1.10 base and gold then fame seeded draws', () => {
+test('quest offer rewards use the 1.25 base and gold then fame seeded draws', () => {
   const state = generationState(2024);
   const expectedRng = createRng(2024);
   const quest = generateQuest(state, { type: 'clear', difficulty: 2, index: 4, story: 'dragon' });
@@ -220,7 +220,7 @@ test('explicit legacy base values remain stored during deterministic fallback', 
   assert.equal(quest.reward.fame, undefined);
 });
 
-test('formula-derived legacy fallback uses the 1.10 multiplier without RNG', () => {
+test('formula-derived legacy fallback uses the 1.25 multiplier without RNG', () => {
   const state = generationState(4322);
   const quest = {
     difficulty: 2,
@@ -410,4 +410,47 @@ test('scene selection leaves gameplay RNG, IDs, and exact reward draws untouched
   assert.deepEqual(nextFirst, nextSecond);
   assert.equal(first.rng.state, second.rng.state);
   assert.equal(first.nextId, second.nextId);
+});
+
+test('legendary offers unlock at 15 fame with seeded, increasingly frequent drops', () => {
+  function sample(fame) {
+    const state = { ...generationState(739), fame };
+    return Array.from({ length: 500 }, () => generateShop(state)).flat()
+      .filter((item) => item.rarity === 'legendary');
+  }
+  assert.equal(sample(14).length, 0);
+  const unlocked = sample(15);
+  assert.deepEqual(unlocked, sample(15));
+  const later = sample(35);
+  assert.ok(unlocked.length > 0 && later.length > unlocked.length && sample(60).length > later.length);
+  assert.deepEqual(new Set(unlocked.map((item) => item.slot)), new Set(ITEM_SLOT_TYPES));
+  for (const item of unlocked) {
+    assert.ok(item.price >= 240 && item.price <= 300);
+    assert.equal(Object.keys(item.affixes).length, 3);
+    assert.ok(Object.values(item.affixes).every((bonus) => bonus > 0));
+  }
+  const twin = unlocked.find((item) => item !== unlocked[0] && item.slot === unlocked[0].slot);
+  assert.notEqual(twin.id, unlocked[0].id);
+  assert.notEqual(twin.affixes, unlocked[0].affixes);
+});
+
+test('Common gear gives small positive bonuses and discounts the final price without extra draws', () => {
+  const common = generationState(217);
+  const uncommon = generationState(217);
+  for (const slot of ITEM_SLOT_TYPES) {
+    for (let i = 0; i < 30; i += 1) {
+      const options = { slot, affixCount: 2, levelRequirement: 1 };
+      const basic = generateItem(common, { ...options, rarity: 'common' });
+      const upgrade = generateItem(uncommon, { ...options, rarity: 'uncommon' });
+      assert.equal(common.rng.state, uncommon.rng.state);
+      assert.deepEqual(Object.keys(basic.affixes), Object.keys(upgrade.affixes));
+      for (const [key, value] of Object.entries(basic.affixes)) {
+        assert.ok(value > 0 && value <= upgrade.affixes[key]);
+        if (['might', 'agility', 'spirit', 'intellect'].includes(key)) assert.equal(value, 1);
+      }
+      assert.ok(basic.price < upgrade.price);
+    }
+  }
+  const ring = generateItem(common, { slot: 'ring', rarity: 'common', levelRequirement: 1, affixes: { might: 1 } });
+  assert.equal(ring.price, 16);
 });

@@ -59,7 +59,7 @@ test('item resale uses the shared 40% rate with bounded minimum and zero-price h
 });
 
 test('quest requirement tables and the public stat guide use the requested data', () => {
-  assert.equal(RUN.GOLD_REWARD_MULTIPLIER, 1.1);
+  assert.equal(RUN.GOLD_REWARD_MULTIPLIER, 1.25);
   assert.equal(QUEST_TYPE_DEFS.clear.target, 15);
   assert.equal(QUEST_TYPE_DEFS.collect.target, 5);
   assert.equal(QUEST_TYPE_DEFS.survive.duration, 25);

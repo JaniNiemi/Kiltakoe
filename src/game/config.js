@@ -2,7 +2,7 @@ export const WORLD = Object.freeze({ WIDTH: 480, HEIGHT: 270, TILE: 16 });
 
 export const RUN = Object.freeze({
   START_GOLD: 60,
-  GOLD_REWARD_MULTIPLIER: 1.1,
+  GOLD_REWARD_MULTIPLIER: 1.25,
   START_PARTY: 2,
   MAX_PARTY: 5,
   INVENTORY_LIMIT: 12,
@@ -61,12 +61,13 @@ export const EQUIPMENT_SLOTS = Object.freeze([
 export const ITEM_SLOT_TYPES = Object.freeze(['weapon', 'boots', 'chest', 'gauntlets', 'helmet', 'necklace', 'ring']);
 
 export const RARITY_DEFS = Object.freeze({
-  common: { name: 'Common', multiplier: 1, color: '#b8c4cc' },
+  common: { name: 'Common', multiplier: 0.8, affixScale: 0.7, color: '#b8c4cc' },
   uncommon: { name: 'Uncommon', multiplier: 1.35, color: '#78d69b' },
   rare: { name: 'Rare', multiplier: 1.8, color: '#75b9ff' },
   epic: { name: 'Epic', multiplier: 2.5, color: '#d99aff' },
 });
 
+  legendary: { name: 'Legendary', color: '#ffac48' },
 export const CLASS_DEFS = Object.freeze({
   leader: {
     id: 'leader', name: 'Oathleader', role: 'leader', color: '#f6c85f', accent: '#fff0b3',

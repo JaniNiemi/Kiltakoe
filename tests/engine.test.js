@@ -410,3 +410,22 @@ test('selling inventory gear frees space, pays once, and excludes equipped items
   assert.equal(state.gold, 30);
   assert.equal(actor.equipment.boots.id, replacement.id);
 });
+
+test('a legendary weapon can consume all gold and applies its three bonuses on equip', () => {
+  const state = makeRun();
+  const leader = state.party[0];
+  const before = getActorStats(leader);
+  const weapon = generateItem(state, { slot: 'weapon', rarity: 'legendary', classRestriction: 'any' });
+  state.shop = [weapon];
+  state.gold = 299;
+  assert.equal(act(state, 'buy', { itemId: weapon.id }).ok, false);
+  assert.equal(state.gold, 299);
+  state.gold = 300;
+  assert.ok(act(state, 'buy', { itemId: weapon.id }).ok);
+  assert.equal(state.gold, 0);
+  assert.ok(act(state, 'equip', { actorId: leader.id, itemId: weapon.id, slotId: 'weapon' }).ok);
+  const after = getActorStats(leader);
+  assert.equal(after.damage, before.damage + 18);
+  assert.equal(after.crit, 0.2);
+  assert.ok(Math.abs(after.skillPower - before.skillPower - 0.35) < 1e-6);
+});
