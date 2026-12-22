@@ -32,10 +32,10 @@ watch(
     const snapshot = createAudioSnapshot(state);
     const events = deriveAudioEvents(previousAudioSnapshot, snapshot);
     previousAudioSnapshot = snapshot;
-    gameAudio.syncScene(snapshot.phase, snapshot.sceneId);
+    gameAudio.syncScene(snapshot.phase, snapshot.sceneId, snapshot.boss);
     for (const sound of events) gameAudio.playSfx(sound);
   },
-  { immediate: true, flush: 'sync' },
+  { immediate: true },
 );
 
 onBeforeUnmount(() => gameAudio.destroy());
@@ -58,8 +58,9 @@ const selectedQuest = computed(() => (
 const statusMessage = computed(() => noticeTone.value ? state.message : '');
 
 function dispatch(action, payload = {}) {
+  const purchase = action === 'buy' ? state.shop.find(item => item.id === payload.itemId) : null;
   const result = act(state, action, payload);
-  gameAudio.handleAction(action, result);
+  gameAudio.handleAction(action, result, purchase);
   noticeTone.value = result.ok ? 'success' : 'error';
   if (result.ok && (action === 'selectQuest' || action === 'newRun')) noticeTone.value = '';
   if (result.ok && (action === 'continue' || action === 'newRun')) activeTab.value = 'quests';

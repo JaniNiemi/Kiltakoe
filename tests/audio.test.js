@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { ACTION_SFX, MUSIC_TRACKS, SFX_DEFS } from '../src/audio/audio-config.js';
 import { createAudioSnapshot, deriveAudioEvents } from '../src/audio/audio-events.js';
 import { GameAudio } from '../src/audio/game-audio.js';
-import { SCENE_DEFS } from '../src/game/config.js';
+import { CLASS_DEFS, SCENE_DEFS } from '../src/game/config.js';
 import { SCENE_IDS } from '../src/render/scene-data.js';
 
 function snapshot(overrides = {}) {
@@ -32,8 +32,8 @@ test('music covers the guild, outcomes, and every canonical scene with valid dis
     assert.ok(track, `missing track ${id}`);
     assert.ok(track.tempo >= 40 && track.tempo <= 160, id);
     assert.ok(track.root >= 24 && track.root <= 84, id);
-    assert.equal(track.lead.length, 16, id);
-    assert.equal(track.bass.length, 4, id);
+    assert.equal(track.lead.length, id === 'guild' ? 64 : 16, id);
+    assert.equal(track.bass.length, id === 'guild' ? 8 : 4, id);
     assert.equal(track.scale.length, 7, id);
     assert.ok(['sine', 'square', 'sawtooth', 'triangle'].includes(track.leadWave), id);
     assert.ok(['sine', 'square', 'sawtooth', 'triangle'].includes(track.bassWave), id);
@@ -46,7 +46,7 @@ test('music covers the guild, outcomes, and every canonical scene with valid dis
 });
 
 test('sound effect recipes are valid and every mapped guild action has a sound', () => {
-  for (const name of ['ui', 'error', 'buy', 'quest', 'hit', 'damage', 'skill', 'dash', 'relic', 'heal', 'complete', 'victory', 'defeat']) {
+  for (const name of Object.keys(SFX_DEFS)) {
     const definition = SFX_DEFS[name];
     assert.ok(definition && definition.length > 0, name);
     for (const event of definition) {
@@ -84,7 +84,7 @@ test('enemy and party HP changes emit one hit and one damage event per update', 
     party: [{ id: 'leader', hp: 70 }, { id: 'ally', hp: 65 }],
     enemies: [{ id: 'one', hp: 20 }, { id: 'two', hp: 10 }],
   });
-  assert.deepEqual(deriveAudioEvents(previous, current), ['hit', 'damage']);
+  assert.deepEqual(deriveAudioEvents(previous, current), ['damage', 'hit']);
 });
 
 test('kill counts detect enemies removed after lethal damage', () => {
@@ -93,15 +93,15 @@ test('kill counts detect enemies removed after lethal damage', () => {
   assert.deepEqual(deriveAudioEvents(previous, current), ['hit']);
 });
 
-test('class skill effects emit skill once and can layer with hit sounds', () => {
-  const firstSkill = { text: 'Ember Slash' };
-  const secondSkill = { text: 'Ember Slash' };
+test('class skill effects play once in place of a generic hit', () => {
+  const firstSkill = { kind: 'skill', skill: 'ember_slash' };
+  const secondSkill = { kind: 'skill', skill: 'ember_slash' };
   const previous = snapshot();
   const current = snapshot({
     enemies: [{ id: 'enemy', hp: 20 }],
     effects: [firstSkill, secondSkill],
   });
-  assert.deepEqual(deriveAudioEvents(previous, current), ['hit', 'skill']);
+  assert.deepEqual(deriveAudioEvents(previous, current), ['skill']);
   assert.deepEqual(deriveAudioEvents(current, snapshot({ enemies: [{ id: 'enemy', hp: 20 }], effects: [firstSkill, secondSkill] })), []);
 });
 
@@ -110,15 +110,15 @@ test('healing, leader dashes, and relics have distinct effects', () => {
   const healed = snapshot({ party: [{ id: 'leader', hp: 100 }], effects: [{ text: '+12' }] });
   assert.deepEqual(deriveAudioEvents(snapshot({ party: [{ id: 'leader', hp: 80 }] }), healed), ['heal']);
   assert.deepEqual(deriveAudioEvents(previous, snapshot({ dashTime: 0.18 })), ['dash']);
-  assert.deepEqual(deriveAudioEvents(previous, snapshot({ effects: [{ text: 'DASH' }] })), ['dash']);
+  assert.deepEqual(deriveAudioEvents(previous, snapshot({ effects: [{ kind: 'dash' }] })), ['dash']);
   assert.deepEqual(deriveAudioEvents(previous, snapshot({ collected: 1 })), ['relic']);
-  assert.deepEqual(deriveAudioEvents(previous, snapshot({ effects: [{ text: 'RELIC 1/3' }] })), ['relic']);
+  assert.deepEqual(deriveAudioEvents(previous, snapshot({ effects: [{ healing: true }] })), ['heal']);
 });
 
-test('skill healing does not also emit a generic heal event', () => {
+test('skill healing plays just the heal cue', () => {
   const previous = snapshot({ party: [{ id: 'leader', hp: 50 }] });
-  const current = snapshot({ party: [{ id: 'leader', hp: 80 }], effects: [{ text: 'Rally' }] });
-  assert.deepEqual(deriveAudioEvents(previous, current), ['skill']);
+  const current = snapshot({ party: [{ id: 'leader', hp: 80 }], effects: [{ kind: 'skill', skill: 'rally' }] });
+  assert.deepEqual(deriveAudioEvents(previous, current), ['heal']);
 });
 
 test('audio snapshots preserve scene, combat values, and effect object identity', () => {
@@ -170,4 +170,62 @@ test('procedural audio source does not introduce unseeded randomness', () => {
     const source = readFileSync(new URL(`../src/audio/${file}`, import.meta.url), 'utf8');
     assert.equal(source.includes('Math.random('), false, file);
   }
+});
+
+test('attack cues share a throttle and objective cues win busy frames', () => {
+  const audio = new GameAudio();
+  audio.context = { currentTime: 0 };
+  audio.enabled = true;
+  audio.tone = audio.noise = () => {};
+  const effects = [];
+  for (const classId of Object.keys(CLASS_DEFS)) {
+    const attack = { kind: 'attack', classId };
+    effects.push(attack);
+    assert.deepEqual(deriveAudioEvents(snapshot(), snapshot({ effects: [attack] })), [classId]);
+    assert.ok(audio.playSfx(classId));
+    assert.equal(audio.playSfx('hit'), false);
+    audio.context.currentTime += 0.18;
+  }
+  effects.push({ kind: 'number', critical: true });
+  assert.deepEqual(deriveAudioEvents(snapshot(), snapshot({ effects })), ['critical']);
+  assert.deepEqual(deriveAudioEvents(snapshot(), snapshot({ effects, dashTime: 0.1, collected: 1 })), ['relic', 'dash']);
+  audio.handleAction('buy', { ok: true }, { rarity: 'legendary' });
+  assert.equal(audio.lastSfx, 'legendary');
+  audio.handleAction('buy', { ok: false }, { rarity: 'legendary' });
+  assert.equal(audio.lastSfx, 'error');
+});
+
+test('guild and merchant music play the lute without noise across the whole loop', () => {
+  const audio = new GameAudio();
+  const track = MUSIC_TRACKS.guild;
+  const tones = [];
+  audio.tone = voice => tones.push(voice);
+  audio.noise = () => assert.fail('Unexpected noise in the guild theme');
+  const beat = 30 / track.tempo;
+  for (let step = 0; step < track.lead.length; step++) {
+    audio.scheduleMusicStep(track, step, step * beat, beat);
+  }
+  assert.ok(tones.some(voice => voice.type === 'lute'));
+});
+
+test('each arrangement schedules finite voices and recovers from a stalled clock', () => {
+  const audio = new GameAudio();
+  const voices = [];
+  audio.tone = audio.noise = voice => voices.push(voice);
+  for (const [key, track] of Object.entries(MUSIC_TRACKS)) {
+    audio.syncScene('action', key);
+    const start = voices.length;
+    for (let i = 0; i < 64; i++) audio.scheduleMusicStep(track, i, i, 30 / track.tempo);
+    assert.ok(voices.length > start, key);
+  }
+  assert.ok(voices.every(v => v.frequency > 0 && v.duration > 0 && v.gain > 0 && Number.isFinite(v.time)));
+  audio.syncScene('action', 'dragon-den', true);
+  voices.length = 0;
+  audio.context = { currentTime: 100 };
+  audio.musicTimer = 1;
+  audio.enabled = true;
+  audio.scheduleMusic();
+  assert.ok(voices.some(v => v.type === 'choir'));
+  assert.ok(voices.every(v => v.time >= 100));
+  assert.equal(audio.musicStep, 1);
 });

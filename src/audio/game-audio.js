@@ -1,11 +1,12 @@
-import { ACTION_SFX, MUSIC_TRACKS, SFX_DEFS } from './audio-config.js';
+import { ACTION_SFX, BOSS_CHANT, MUSIC_TRACKS, SFX_DEFS } from './audio-config.js';
 
 const SFX_MIN_INTERVAL = Object.freeze({
-  hit: 0.06,
-  damage: 0.12,
-  skill: 0.08,
+  hit: 0.16,
+  damage: 0.23,
+  skill: 0.38,
+  critical: 0.28,
   dash: 0.1,
-  heal: 0.12,
+  heal: 0.34,
 });
 
 function degreeFrequency(track, degree, octaveOffset = 0) {
@@ -25,6 +26,8 @@ export class GameAudio {
     this.sfxGain = null;
     this.noiseBuffer = null;
     this.sceneKey = 'guild';
+    this.boss = false;
+    this.waves = {};
     this.musicTimer = null;
     this.musicStep = 0;
     this.nextNoteTime = 0;
@@ -61,6 +64,13 @@ export class GameAudio {
     this.master.connect(compressor);
     compressor.connect(context.destination);
     this.noiseBuffer = this.createNoiseBuffer();
+    // Harmonics soften the hard edges of unfiltered chip waves.
+    const wave = partials => context.createPeriodicWave(new Float32Array(partials.length), new Float32Array(partials));
+    this.waves = {
+      lute: wave([0, 1, 0.52, 0.24, 0.08, 0.1, 0.05]),
+      strings: wave([0, 1, 0.38, 0.26, 0.13, 0.09, 0.07, 0.04]),
+      choir: wave([0, 1, 0.4, 0.63, 0.22, 0.05, 0.03, 0.11, 0.09]),
+    };
     return context;
   }
 
@@ -82,8 +92,9 @@ export class GameAudio {
       if (enabled && this.context?.state === 'suspended') await this.context.resume();
       return this.enabled;
     }
-    this.enabled = enabled;
     if (!enabled) {
+      this.enabled = false;
+      this.lastSfxAt = {};
       this.stopMusic();
       this.stopNodes(this.sfxNodes);
       if (this.master && this.context) {
@@ -94,17 +105,15 @@ export class GameAudio {
     }
 
     const context = this.ensureContext();
-    if (!context) {
-      this.enabled = false;
-      return false;
-    }
+    if (!context) return false;
     if (context.state === 'suspended') await context.resume();
+    this.enabled = true;
     this.master.gain.setTargetAtTime(0.8, context.currentTime, 0.015);
     this.startMusic(this.sceneKey);
     return true;
   }
 
-  syncScene(phase, sceneId) {
+  syncScene(phase, sceneId, boss = false) {
     const key = phase === 'action'
       ? (sceneId || 'hallway')
       : phase === 'victory'
@@ -112,8 +121,14 @@ export class GameAudio {
         : phase === 'defeat'
           ? 'defeat'
           : 'guild';
-    if (key === this.sceneKey) return;
+    const finalBattle = phase === 'action' && boss;
+    if (key === this.sceneKey && this.boss === finalBattle) return;
+    this.boss = finalBattle;
+    this.lastSfxAt = {};
     this.sceneKey = key;
+    if (phase === 'action' || phase === 'defeat' || phase === 'victory' || phase === 'result') {
+      this.stopNodes(this.sfxNodes);
+    }
     if (this.enabled && this.context) this.startMusic(key);
   }
 
@@ -132,7 +147,13 @@ export class GameAudio {
       window.clearInterval(this.musicTimer);
     }
     this.musicTimer = null;
-    this.stopNodes(this.musicNodes);
+    // Release the outgoing phrase before disconnecting its voices.
+    if (this.context && this.musicNodes.size && this.enabled) {
+      const now = this.context.currentTime;
+      this.musicGain.gain.setTargetAtTime(0, now, 0.012);
+      this.musicGain.gain.setTargetAtTime(0.5, now + 0.06, 0.06);
+      for (const node of this.musicNodes) node.stop(now + 0.055);
+    } else this.stopNodes(this.musicNodes);
   }
 
   stopNodes(nodes) {
@@ -149,60 +170,65 @@ export class GameAudio {
   scheduleMusic() {
     if (!this.enabled || !this.context || this.musicTimer === null) return;
     const track = MUSIC_TRACKS[this.sceneKey] || MUSIC_TRACKS.guild;
-    const stepDuration = 60 / track.tempo / 2;
+    const stepDuration = 30 / (track.tempo + (this.boss ? 14 : 0));
+    // A throttled tab must never replay a backlog of voices at once.
+    if (this.nextNoteTime < this.context.currentTime) this.nextNoteTime = this.context.currentTime + 0.01;
     while (this.nextNoteTime < this.context.currentTime + 0.18) {
       this.scheduleMusicStep(track, this.musicStep, this.nextNoteTime, stepDuration);
       this.nextNoteTime += stepDuration;
-      this.musicStep = (this.musicStep + 1) % track.lead.length;
+      this.musicStep = (this.musicStep + 1) % 64;
     }
   }
 
-  scheduleMusicStep(track, step, time, stepDuration) {
-    const leadDegree = track.lead[step];
-    if (leadDegree !== null && leadDegree !== undefined) {
-      this.tone({
-        frequency: degreeFrequency(track, leadDegree),
-        time,
-        duration: stepDuration * 0.82,
-        type: track.leadWave,
-        gain: track.leadGain,
-        destination: this.musicGain,
-        channel: 'music',
-      });
+  scheduleMusicStep(track, step, time, beat) {
+    const guild = track === MUSIC_TRACKS.guild;
+    const defeat = track === MUSIC_TRACKS.defeat;
+    const battle = !guild && !defeat && track !== MUSIC_TRACKS.victory;
+    const bar = Math.floor(step / 8);
+    const pulse = step % 8;
+    const voice = { time, destination: this.musicGain, channel: 'music' };
+    const play = (degree, octave, length, gain, type, attack = 0.012, detune = 1) => {
+      this.tone({ ...voice, frequency: degreeFrequency(track, degree, octave) * detune,
+        duration: beat * length, gain, type, attack });
+    };
+    if (step === 0) this.musicLoops++;
+    if (defeat && step < 8) return; // Give the bell room to decay.
+    const bass = guild ? track.bass[bar] : track.bass[Math.floor(step / 4) % 4];
+    if (pulse === 0 || (!guild && pulse === 4)) {
+      play(bass, -1, guild ? 8 : 4, track.bassGain * 0.85, track.bassWave === 'sine' ? 'sine' : 'triangle', 0.055);
+      play(bass + 4, -1, guild ? 9 : 5, track.droneGain, 'strings', 0.22);
+      if (this.boss) {
+        play(bass + 2, 0, 5, 0.054, 'choir', 0.29);
+        play(bass + 4, 0, 5, 0.046, 'choir', 0.34, 1.004);
+      }
     }
-    if (step % 4 === 0) {
-      const bassDegree = track.bass[(step / 4) % track.bass.length];
-      this.tone({
-        frequency: degreeFrequency(track, bassDegree, -1),
-        time,
-        duration: stepDuration * 3.6,
-        type: track.bassWave,
-        gain: track.bassGain,
-        destination: this.musicGain,
-        channel: 'music',
-      });
+    const chant = this.boss && bar % 4 < 2;
+    const melody = chant ? BOSS_CHANT : track.lead;
+    const degree = melody[step % melody.length];
+    if (degree !== null && (bar !== 7 || pulse < 5)) {
+      const answer = !guild && (bar === 2 || bar === 3);
+      const note = answer ? degree - 2 : degree;
+      const octave = guild || (bar >= 4 && !defeat) ? 1 : 0;
+      const type = chant ? 'choir' : guild ? 'lute' : track.leadWave === 'sawtooth' ? 'strings'
+        : track.leadWave === 'square' ? 'lute' : track.leadWave;
+      play(note, octave, guild ? 3.8 : 1.8, track.leadGain * (battle ? 0.72 : 0.88), type);
+      if (guild) {
+        play(note, 2, 0.68, 0.019, 'sine');
+        this.tone({ ...voice, time: time + 0.26, frequency: degreeFrequency(track, note, 1),
+          duration: 1.1, type: 'lute', gain: 0.013 });
+      }
     }
-    if (step === 0) {
-      this.musicLoops += 1;
-      this.tone({
-        frequency: degreeFrequency(track, 0, -1),
-        time,
-        duration: stepDuration * track.lead.length,
-        type: 'sine',
-        gain: track.droneGain,
-        destination: this.musicGain,
-        channel: 'music',
-      });
-    }
-    if (track.percussionStep > 0 && step % track.percussionStep === 0) {
-      this.noise({
-        time,
-        duration: 0.045,
-        gain: track.percussionGain,
-        frequency: track.percussionFrequency,
-        destination: this.musicGain,
-        channel: 'music',
-      });
+    if (guild) {
+      if (pulse === 3 || pulse === 6) play(bass + 4, 0, 2.8, 0.048, 'lute');
+    } else if (battle) {
+      if (pulse === 0 || pulse === 4 || (this.boss && (pulse === 3 || pulse === 6))) {
+        this.tone({ ...voice, frequency: this.boss ? 135 : 156, endFrequency: this.boss ? 44 : 65,
+          duration: 0.32, gain: this.boss ? 0.19 : 0.13, attack: 0.005 });
+      }
+      if (pulse === 2 || pulse === 6) play(bass, 0, 1.4, 0.047, 'strings', 0.055);
+      if (step % track.percussionStep === 0) {
+        this.noise({ ...voice, duration: 0.14, gain: track.percussionGain * 2, frequency: track.percussionFrequency });
+      }
     }
   }
 
@@ -222,13 +248,17 @@ export class GameAudio {
     const gain = context.createGain();
     const start = options.time;
     const end = start + options.duration;
-    oscillator.type = options.type || 'sine';
+    if (this.waves[options.type]) oscillator.setPeriodicWave(this.waves[options.type]);
+    else oscillator.type = options.type || 'sine';
     oscillator.frequency.setValueAtTime(Math.max(20, options.frequency), start);
     if (options.endFrequency) {
       oscillator.frequency.exponentialRampToValueAtTime(Math.max(20, options.endFrequency), end);
     }
     gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, options.gain), start + Math.min(0.015, options.duration / 3));
+    gain.gain.linearRampToValueAtTime(options.gain, start + Math.min(options.attack ?? 0.008, options.duration / 3));
+    const sustained = options.attack > 0.04;
+    gain.gain.exponentialRampToValueAtTime(options.gain * (sustained ? 0.72 : 0.12),
+      start + options.duration * (sustained ? 0.79 : 0.64));
     gain.gain.exponentialRampToValueAtTime(0.0001, end);
     oscillator.connect(gain);
     gain.connect(options.destination || this.sfxGain);
@@ -252,7 +282,8 @@ export class GameAudio {
     filter.type = 'bandpass';
     filter.frequency.value = options.frequency || 1200;
     filter.Q.value = 0.7;
-    gain.gain.setValueAtTime(Math.max(0.0001, options.gain), start);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.linearRampToValueAtTime(options.gain, start + 0.003);
     gain.gain.exponentialRampToValueAtTime(0.0001, end);
     source.connect(filter);
     filter.connect(gain);
@@ -273,9 +304,11 @@ export class GameAudio {
     if (!context || !definition) return false;
     if (context.state === 'suspended') context.resume().catch(() => {});
     const now = context.currentTime;
-    const minimumInterval = SFX_MIN_INTERVAL[name] || 0;
-    if (now - (this.lastSfxAt[name] ?? -Infinity) < minimumInterval) return false;
-    this.lastSfxAt[name] = now;
+    const attack = ['leader', 'vanguard', 'rogue', 'mender', 'arcanist', 'ranger', 'hit'].includes(name);
+    const group = attack ? 'hit' : name;
+    if (now - (this.lastSfxAt[group] ?? -Infinity) < (SFX_MIN_INTERVAL[group] || 0)) return false;
+    if (attack && this.sfxNodes.size >= 6) return false;
+    this.lastSfxAt[group] = now;
     for (const event of definition) {
       const options = { ...event, time: now + 0.005 + (event.delay || 0), channel: 'sfx' };
       if (event.kind === 'noise') this.noise(options);
@@ -287,12 +320,12 @@ export class GameAudio {
     return true;
   }
 
-  handleAction(action, result) {
+  handleAction(action, result, purchase) {
     if (!result.ok) {
       this.playSfx('error');
       return;
     }
-    const sound = ACTION_SFX[action];
+    const sound = action === 'buy' && purchase?.rarity === 'legendary' ? 'legendary' : ACTION_SFX[action];
     if (sound) this.playSfx(sound);
   }
 

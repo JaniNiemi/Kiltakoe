@@ -37,7 +37,7 @@ async function toggle() {
     :aria-pressed="enabled"
     :aria-label="enabled ? 'Turn music and sound effects off' : 'Turn music and sound effects on'"
     :disabled="pending"
-    title="Optional placeholder music and sound effects"
+    title="Toggle music and sound effects"
     @click="toggle"
   >
     {{ error || (enabled ? 'Sound on' : 'Sound off') }}

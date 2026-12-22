@@ -1,13 +1,14 @@
 import { CLASS_DEFS } from '../game/config.js';
 
-const SKILL_NAMES = new Set(
-  Object.values(CLASS_DEFS).flatMap((definition) => definition.skills.map((skill) => skill.name)),
-);
+const SKILL_CUES = {
+  quick_shot: 'ranger', ember_bolt: 'arcanist', backstab: 'rogue', shield_bash: 'vanguard',
+};
 
 export function createAudioSnapshot(state) {
   const combat = state.combat || null;
   return {
     phase: state.phase,
+    boss: Boolean(combat?.quest?.finalBoss || combat?.quest?.type === 'boss'),
     sceneId: combat?.sceneId || state.activeQuest?.sceneId || 'guild',
     questId: state.activeQuest?.id || null,
     party: combat ? combat.party.map((actor) => ({ id: actor.id, hp: actor.hp })) : [],
@@ -44,16 +45,21 @@ export function deriveAudioEvents(previous, current) {
   const enemyHit = current.kills > previous.kills || changedHp(previous.enemies || [], current.enemies || [], -1);
   const partyDamage = changedHp(previous.party || [], current.party || [], -1);
   const partyHealed = changedHp(previous.party || [], current.party || [], 1);
-  const dashed = current.dashTime > previous.dashTime || newEffects.some((effect) => effect.text === 'DASH');
-  const skilled = newEffects.some((effect) => SKILL_NAMES.has(effect.text));
-  const healed = partyHealed || newEffects.some((effect) => effect.text.startsWith('+'));
-  const relic = current.collected > previous.collected || newEffects.some((effect) => effect.text.startsWith('RELIC'));
+  const dashed = current.dashTime > previous.dashTime || newEffects.some(e => e.kind === 'dash');
+  const skill = newEffects.find(e => e.kind === 'skill');
+  const attack = newEffects.find(e => e.kind === 'attack');
+  const critical = newEffects.some(e => e.critical);
+  const healed = partyHealed || newEffects.some(e => e.healing);
+  const relic = current.collected > previous.collected;
 
-  if (enemyHit) events.add('hit');
-  if (partyDamage) events.add('damage');
-  if (dashed) events.add('dash');
-  if (skilled) events.add('skill');
-  if (healed && !skilled) events.add('heal');
+  // Movement and objectives take precedence over a cluster of simultaneous attacks.
   if (relic) events.add('relic');
-  return [...events];
+  if (dashed) events.add('dash');
+  if (partyDamage) events.add('damage');
+  if (healed) events.add('heal');
+  if (critical) events.add('critical');
+  else if (skill && !healed) events.add(SKILL_CUES[skill.skill] || 'skill');
+  else if (attack && CLASS_DEFS[attack.classId]) events.add(attack.classId);
+  else if (enemyHit) events.add('hit');
+  return [...events].slice(0, 2);
 }
