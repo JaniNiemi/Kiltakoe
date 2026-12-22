@@ -23,6 +23,7 @@ import { createAudioSnapshot, deriveAudioEvents } from './audio/audio-events.js'
 const debugEnabled = import.meta.env.DEV;
 const state = reactive(createRun({ seed: makeSeed() }));
 const activeTab = ref('quests');
+const roomVisible = ref(true);
 const noticeTone = ref('');
 let previousAudioSnapshot = null;
 
@@ -75,7 +76,8 @@ function startSelectedQuest() {
 
 <template>
   <main class="game-shell" :class="`phase-${state.phase}`">
-    <GuildHeader v-if="state.phase === 'guild' || state.phase === 'action'" :state="state" />
+    <GuildHeader v-if="state.phase === 'guild' || state.phase === 'action'" :state="state"
+      :room-visible="roomVisible" @toggle-room="roomVisible = !roomVisible" />
 
     <div
       v-if="state.phase === 'guild'"

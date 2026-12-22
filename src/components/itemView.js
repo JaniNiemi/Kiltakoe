@@ -36,7 +36,7 @@ export function restrictionText(item) {
   if (item?.classRestriction && item.classRestriction !== 'any') {
     requirements.push(CLASS_DEFS[item.classRestriction]?.name || item.classRestriction);
   }
-  if (item?.levelRequirement > 1) requirements.push(`Guild level ${item.levelRequirement}`);
+  if (item?.levelRequirement > 1) requirements.push(`Party level ${item.levelRequirement}`);
   return requirements.length ? requirements.join(' | ') : 'No class or level restriction';
 }
 

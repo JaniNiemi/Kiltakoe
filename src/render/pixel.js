@@ -1562,6 +1562,18 @@ export function paintPortrait(ctx, classId) {
   if (classId === 'rogue') blit(ctx, ROGUE_BLADES, palette, 1, 1);
 }
 
+// Seated upper bodies share the battle palette. Leave weapons outside the frame.
+export function paintSeatedHero(ctx, classId, x, y, flip) {
+  const sprite = PARTY_SPRITES[classId] || PARTY_SPRITES.leader;
+  const palette = CLASS_PALETTES[classId] || CLASS_PALETTES.leader;
+  for (const pixel of sprite.pixels) {
+    if (pixel.y >= 13 || pixel.x >= 13) continue;
+    if (classId === 'ranger' && pixel.x < 4 && pixel.y < 8) continue;
+    ctx.fillStyle = palette[pixel.key];
+    ctx.fillRect(x + (flip ? 7 - pixel.x : pixel.x - 7), y + pixel.y, 1, 1);
+  }
+}
+
 export function paintIcon(ctx, rows, color) {
   blit(ctx, compile(rows), {
     ...BASE_PALETTE, k: '#090916', c: color, t: shadeColor(color, 0.52), s: '#56607b',

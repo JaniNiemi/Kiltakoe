@@ -29,10 +29,10 @@ const title = computed(() => {
   return 'Contract complete';
 });
 const subtitle = computed(() => {
-  if (isDefeat.value) return 'Your party fell. A new run starts with a fresh guild.';
+  if (isDefeat.value) return 'Your party fell. A new run starts with a fresh party.';
   if (isVictory.value) {
-    if (leaderDowned.value) return 'Your companions won. The leader rises again as the guild’s tale ends.';
-    return 'The final antagonist has fallen and the guild\'s story is complete. Begin a new run to shape a different legend.';
+    if (leaderDowned.value) return 'Your companions won. You rise again to lead them home.';
+    return 'Your party defeated the final antagonist. Begin a new run to shape a different legend.';
   }
   if (leaderDowned.value) return 'Companions completed the objective after the leader fell. The leader will revive on return to the guild.';
   return 'Return to restore the party and reset reroll costs.';
@@ -59,7 +59,7 @@ function signed(value) {
       <div class="reward-breakdown" aria-label="Quest rewards">
         <div class="reward-cell"><small>Gold</small><strong><PixelArt icon="gold" />+{{ reward.gold ?? 0 }}</strong></div>
         <div class="reward-cell"><small>Fame</small><strong><PixelArt icon="fame" />+{{ reward.fame ?? 0 }}</strong></div>
-        <div class="reward-cell"><small>Guild XP</small><strong><PixelArt icon="quests" />+{{ reward.xp ?? reward.playerXp ?? 0 }}</strong></div>
+        <div class="reward-cell"><small>Party XP</small><strong><PixelArt icon="quests" />+{{ reward.xp ?? reward.playerXp ?? 0 }}</strong></div>
       </div>
       <div class="result-details">
         Party XP +{{ reward.characterXp ?? 0 }}
@@ -67,7 +67,7 @@ function signed(value) {
           <summary>Reward details</summary>
           Gold {{ rewardDetails.baseGold }} {{ signed(rewardDetails.goldVariance) }} · Fame {{ rewardDetails.baseFame }} {{ signed(rewardDetails.fameVariance) }}
         </details>
-        <template v-if="playerLevelChange"> Guild level {{ playerLevelChange.from }} to {{ playerLevelChange.to }}!</template>
+        <template v-if="playerLevelChange"> Party level {{ playerLevelChange.from }} to {{ playerLevelChange.to }}!</template>
         <template v-if="partyCapChange"> Party cap {{ partyCapChange.from }} to {{ partyCapChange.to }}.</template>
         <div v-if="characterLevelUps.length">
           <span v-for="change in characterLevelUps" :key="change.actorId">{{ change.name }} Lv {{ change.from }} → {{ change.to }} </span>
@@ -80,7 +80,7 @@ function signed(value) {
 
     <template v-else>
       <div class="reward-breakdown" aria-label="Final run summary">
-        <div class="reward-cell"><small>Guild level</small><strong>{{ state.playerLevel ?? 1 }}</strong></div>
+        <div class="reward-cell"><small>Party level</small><strong>{{ state.playerLevel ?? 1 }}</strong></div>
         <div class="reward-cell"><small>Fame</small><strong>{{ state.fame ?? 0 }}</strong></div>
         <div class="reward-cell"><small>Contracts</small><strong>{{ state.questIndex ?? 0 }}</strong></div>
       </div>

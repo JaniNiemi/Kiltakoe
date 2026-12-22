@@ -1,4 +1,5 @@
 <script setup>
+import PartyRoom from './PartyRoom.vue';
 import PixelArt from './PixelArt.vue';
 import { computed } from 'vue';
 import {
@@ -10,9 +11,11 @@ import {
 } from '../game/config.js';
 
 const props = defineProps({
+  roomVisible: Boolean,
   state: { type: Object, required: true },
 });
 
+defineEmits(['toggleRoom']);
 const playerLevel = computed(() => props.state.playerLevel || 1);
 const playerXp = computed(() => props.state.playerXp || 0);
 const partyCap = computed(() => props.state.partyCap || partyCapForLevel(playerLevel.value));
@@ -38,7 +41,16 @@ const isFinalBoss = computed(() => totalQuests.value > 0 && questIndex.value >= 
 
 <template>
   <header class="guild-header">
-    <div class="brand-block">
+    <button v-if="state.phase === 'guild'" type="button" class="room-toggle"
+      :aria-pressed="roomVisible" aria-label="Party room"
+      :title="roomVisible ? 'Hide party room' : 'Show party room'" @click="$emit('toggleRoom')">
+      <PartyRoom v-if="roomVisible" :party="state.party" :tier="fameTierFor(state.fame)" />
+      <span v-else class="brand-block">
+        <PixelArt icon="roster" color="#a63748" class="brand-sigil" />
+        <span>Show room</span>
+      </span>
+    </button>
+    <div class="brand-block" :class="{ 'room-brand': state.phase === 'guild' }">
       <PixelArt icon="roster" color="#a63748" class="brand-sigil" />
       <div>
         <h1>Kiltakoe</h1>
@@ -46,7 +58,7 @@ const isFinalBoss = computed(() => totalQuests.value > 0 && questIndex.value >= 
       </div>
     </div>
 
-    <div class="header-resources" aria-label="Guild resources">
+    <div class="header-resources" aria-label="Party resources">
       <div class="resource gold-resource">
         <PixelArt icon="gold" />
         <span><small>Gold</small><strong>{{ state.gold ?? 0 }}</strong></span>
@@ -67,10 +79,10 @@ const isFinalBoss = computed(() => totalQuests.value > 0 && questIndex.value >= 
 
     <div class="header-progress">
       <div class="level-line">
-        <span>Guild level <strong>{{ playerLevel }}</strong></span>
+        <span>Party level <strong>{{ playerLevel }}</strong></span>
         <span>{{ playerXp }} XP <template v-if="xpCeiling > xpFloor">/ {{ xpCeiling }}</template></span>
       </div>
-      <div class="pixel-meter xp-meter" role="progressbar" aria-label="Guild experience" :aria-valuenow="playerXp" aria-valuemin="0" :aria-valuemax="xpCeiling">
+      <div class="pixel-meter xp-meter" role="progressbar" aria-label="Party experience" :aria-valuenow="playerXp" aria-valuemin="0" :aria-valuemax="xpCeiling">
         <span :style="{ width: `${xpPercent}%` }" />
       </div>
       <div class="story-line">

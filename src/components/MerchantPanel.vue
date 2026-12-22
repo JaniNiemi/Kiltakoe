@@ -34,7 +34,7 @@ function warningFor(item) {
     requirements.push(CLASS_DEFS[item.classRestriction]?.name || item.classRestriction);
   }
   if (props.playerLevel < (item.levelRequirement || 1)) {
-    requirements.push(`guild level ${item.levelRequirement}`);
+    requirements.push(`party level ${item.levelRequirement}`);
   }
   if (!props.party.length) requirements.push('a party member');
   return `Requires ${requirements.join(' + ')}.`;
@@ -99,7 +99,7 @@ function inventoryTitle(item) {
             <div class="item-card-header">
               <PixelArt :item="item" />
               <div>
-                <small>{{ rarityName(item) }} · {{ itemSlotLabel(item.slot) }} · Guild {{ item.levelRequirement || 1 }}+</small>
+                <small>{{ rarityName(item) }} · {{ itemSlotLabel(item.slot) }} · Party {{ item.levelRequirement || 1 }}+</small>
                 <h3>{{ item.name }}</h3>
               </div>
             </div>

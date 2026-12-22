@@ -102,7 +102,7 @@ export function createRun(options = {}) {
     combat: null,
     debug: createDebugState(),
     lastReward: null,
-    message: 'Choose a contract and lead the guild.',
+    message: 'Choose a contract and lead your party.',
   };
 
   const leader = createLeader(state);
@@ -160,7 +160,7 @@ function equipmentProblem(actor, item, slotId, playerLevel) {
   }
   const requiredLevel = Math.max(1, Math.floor(finite(item.levelRequirement, 1)));
   if (requiredLevel > finite(playerLevel, 1)) {
-    return `${item.name} requires guild level ${requiredLevel}.`;
+    return `${item.name} requires party level ${requiredLevel}.`;
   }
   return '';
 }
@@ -175,7 +175,7 @@ function startQuest(state, payload) {
   if (guildRejection) return guildRejection;
   const quest = findById(state.questBoard, payload.questId);
   if (!quest) return reject('Choose a quest from the current board first.');
-  if (!state.party.length) return reject('The guild needs a leader before starting a quest.');
+  if (!state.party.length) return reject('The party needs a leader before starting a quest.');
 
   const sceneId = selectQuestScene(state, quest);
   state.selectedQuestId = quest.id;
@@ -242,7 +242,7 @@ function dismiss(state, payload) {
   state.party = state.party.filter((entry) => entry.id !== actor.id);
   state.inventory.push(...returned);
   for (const slot of EQUIPMENT_SLOTS) actor.equipment[slot.id] = null;
-  return ok(`${actor.name} left the guild; their equipment returned to inventory.`);
+  return ok(`${actor.name} left the party. Their equipment returned to inventory.`);
 }
 
 function buy(state, payload) {
@@ -349,7 +349,7 @@ function continueRun(state) {
   state.phase = 'guild';
   return ok(leaderDowned
     ? LEADER_REVIVED_MESSAGE
-    : (finalBoss ? 'The final antagonist awaits.' : 'A new guild hub and quest board are ready.'));
+    : (finalBoss ? 'The final antagonist awaits.' : 'New contracts are ready at the guild.'));
 }
 
 function resetInPlace(state) {

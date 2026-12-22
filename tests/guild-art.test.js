@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CLASS_DEFS, ITEM_SLOT_TYPES, STORY_DEFS } from '../src/game/config.js';
 import { GUILD_ICONS, paintStory } from '../src/render/guild-art.js';
+import { paintRoom, ROOM_HEIGHT, ROOM_WIDTH } from '../src/render/party-room.js';
 import { paintIcon, paintPortrait } from '../src/render/pixel.js';
 
 function record(paint) {
@@ -53,4 +54,17 @@ test('story art is deterministic and distinct across the three campaigns', () =>
     banners.add(JSON.stringify(calls));
   }
   assert.equal(banners.size, 3);
+});
+
+test('the room reflects each occupied seat including duplicate classes, fame and idle motion', () => {
+  const party = ['leader', 'ranger', 'ranger', 'mender', 'arcanist'].map((classId, id) => ({ classId, id }));
+  const render = (count, tier = 1, frame = 3) => record(ctx => paintRoom(ctx, party.slice(0, count), tier, frame));
+  for (let count = 2; count <= 5; count++) {
+    const calls = render(count);
+    assert.ok(calls.every(([x, y, w, h]) => x >= 0 && x + w <= ROOM_WIDTH && y >= 0 && y + h <= ROOM_HEIGHT));
+    assert.ok(calls.length > render(count - 1).length);
+  }
+  assert.notDeepEqual(render(5, 4), render(5));
+  assert.notDeepEqual(render(5, 1, 5), render(5));
+  assert.deepEqual(render(2), render(2));
 });

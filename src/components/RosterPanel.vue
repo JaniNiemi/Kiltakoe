@@ -120,7 +120,7 @@ function compatibility(item, actor) {
   if (item.classRestriction && item.classRestriction !== 'any' && item.classRestriction !== actor.classId) {
     return `Requires ${classDef({ classId: item.classRestriction }).name}.`;
   }
-  if ((item.levelRequirement || 1) > props.playerLevel) return `Requires guild level ${item.levelRequirement}.`;
+  if ((item.levelRequirement || 1) > props.playerLevel) return `Requires party level ${item.levelRequirement}.`;
   return '';
 }
 
@@ -176,7 +176,7 @@ function companionRole(actor) {
             </span>
           </button>
         </div>
-        <div v-if="!party.length" class="empty-state">No adventurers are currently sworn to the guild.</div>
+        <div v-if="!party.length" class="empty-state">Your party is empty.</div>
       </aside>
 
       <section v-if="selectedActor" class="companion-workspace" aria-labelledby="selected-companion-title">
@@ -319,7 +319,7 @@ function companionRole(actor) {
     <section class="hire-workspace" aria-labelledby="hire-title">
       <div class="hire-workspace-heading">
         <h3 id="hire-title" class="workspace-title">Hire offers <span>{{ hireOffers.length }}</span></h3>
-        <span v-if="partyFull" class="hire-warning">Party full. Dismiss a hero<template v-if="nextSlotLevel"> or reach guild level {{ nextSlotLevel }}</template>.</span>
+        <span v-if="partyFull" class="hire-warning">Party full. Dismiss a hero<template v-if="nextSlotLevel"> or reach party level {{ nextSlotLevel }}</template>.</span>
       </div>
       <div v-if="hireOffers.length" class="hire-list">
         <article v-for="offer in hireOffers" :key="offer.id" class="hire-card">

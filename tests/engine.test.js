@@ -160,7 +160,7 @@ test('newRun resets the existing state object for Vue reactivity', () => {
   assert.equal(state.party.length, 2);
 });
 
-test('equipment requirements use guild level rather than character level', () => {
+test('equipment requirements use party level rather than character level', () => {
   const state = makeRun(222324);
   state.gold = 999;
   const actor = state.party[1];

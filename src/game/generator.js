@@ -48,7 +48,7 @@ const RARITY_WEIGHTS_BY_TIER = Object.freeze([
   Object.freeze({ common: 8, uncommon: 20, rare: 37, epic: 20, legendary: 15 }),
 ]);
 
-// Fixed bundles keep the high price tied to a reliable payoff, even at guild level one.
+// Fixed bundles keep the high price tied to a reliable payoff, even at party level one.
 const LEGENDARY_ITEMS = Object.freeze({
   weapon: { name: 'Oathbreaker', price: 300, affixes: { damage: 18, crit: 0.2, skillPower: 0.35 } },
   boots: { name: 'Wraithstep', price: 240, affixes: { speed: 24, haste: 0.32, maxHp: 36 } },
