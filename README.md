@@ -26,7 +26,9 @@ When running `npm run dev`, a collapsed **Debug** tab appears at the right edge;
 
 ## Sound
 
-Sound is **off by default**. Select **Sound off** along the left edge to opt in; the control changes to **Sound on**, and selecting it again mutes all audio. This explicit click is required by browser autoplay rules. The placeholder uses original procedural Web Audio synthesis: distinct loops for the guild, each of the 12 combat scenes, victory, and defeat, plus effects for interface actions, hits, party damage, healing, skills, dashes, relics, and quest outcomes. Pausing gameplay leaves the current music playing. Volume, mix, and accessibility options remain open for iteration.
+Sound is **off by default**. Select **Sound off** on the left edge to enable music and effects. Select **Sound on** to mute them together. Pausing keeps the music playing.
+
+Original Web Audio synthesis gives the guild a lute theme shared by all guild tabs. Each of the 12 arenas has a different motif. Final encounters add a faster drum pattern and a choral theme. Recruitment, legendary purchases, class attacks, healing and quest outcomes have distinct cues. Busy encounters prioritize objectives and defensive movement.
 
 ## Play
 
@@ -47,3 +49,9 @@ During action phases, move with WASD or the arrow keys. Space performs a defensi
 Relic quests show one relic at a time; the next appears 2 seconds after collection. If the leader falls while a companion lives, the companions pursue the objective autonomously, including relic collection, while player movement and dash are unavailable. Defeat requires a whole-party wipe. Normal success after leader loss preserves the down state on the result screen, then returning to the guild revives everyone at full HP and restores control. The final boss is a terminal victory with New Run only and a conditional revival epilogue.
 
 The action scene uses original dark fantasy pixel art with hard-edged shading and nearest-neighbor scaling. All 12 arenas use muted floors and shaded scenery. Enemy shots have dark outlines and bright highlights. Party members flash and briefly lean when hit. Their feet and collision positions stay fixed during the effect. See `DESIGN.md` for the confirmed rules, provisional balance values, and open design questions, and `AGENTS.md` for project workflow and architecture instructions.
+
+## Reading the fight
+
+Small numbers show normal damage in ivory, critical hits in gold, incoming damage in red and healing in green. A faint red border warns when the leader has at most a quarter of their health. A dotted path shows a brute's charge direction. Watch for an exclamation mark before a ranged attack or boss volley and leave red impact zones before they fill.
+
+A dash leaves a short gold afterimage. Heavy hits briefly pause the action and nudge the view by one internal pixel. The system preference for reduced motion disables these two impact effects and keeps the low-health border steady.
