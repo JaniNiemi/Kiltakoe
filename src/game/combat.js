@@ -1,5 +1,6 @@
 import {
   WORLD,
+  PARTY_HIT_SECONDS,
   RUN,
   CLASS_DEFS,
   STORY_DEFS,
@@ -341,8 +342,8 @@ function nearestEnemy(combat, source, maxDistance = Infinity, leaderReach = Infi
   let bestDistance = maxDistance;
   for (const enemy of combat.enemies) {
     if (!livingEnemy(enemy)) continue;
-    const current = distance(source, enemy);
     if (leaderReach !== Infinity && distance(combat.party[0], enemy) > leaderReach) continue;
+    const current = distance(source, enemy);
     if (current <= bestDistance) {
       best = enemy;
       bestDistance = current;
@@ -460,7 +461,7 @@ function hurtCombatant(state, combat, target, amount) {
   if (guardian) dealt *= 1 - clamp(guardian.guardReduction || 0.35, 0, 0.75);
 
   target.hp -= Math.max(1, dealt);
-  target.flash = 0.16;
+  target.flash = PARTY_HIT_SECONDS;
   if (target.hp > 0) return;
   target.hp = 0;
   target.down = true;

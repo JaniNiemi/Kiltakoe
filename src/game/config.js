@@ -1,5 +1,7 @@
 export const WORLD = Object.freeze({ WIDTH: 480, HEIGHT: 270, TILE: 16 });
 
+export const PARTY_HIT_SECONDS = 0.16;
+
 export const RUN = Object.freeze({
   START_GOLD: 60,
   GOLD_REWARD_MULTIPLIER: 1.25,
@@ -65,9 +67,9 @@ export const RARITY_DEFS = Object.freeze({
   uncommon: { name: 'Uncommon', multiplier: 1.35, color: '#78d69b' },
   rare: { name: 'Rare', multiplier: 1.8, color: '#75b9ff' },
   epic: { name: 'Epic', multiplier: 2.5, color: '#d99aff' },
+  legendary: { name: 'Legendary', color: '#ffac48' },
 });
 
-  legendary: { name: 'Legendary', color: '#ffac48' },
 export const CLASS_DEFS = Object.freeze({
   leader: {
     id: 'leader', name: 'Oathleader', role: 'leader', color: '#f6c85f', accent: '#fff0b3',

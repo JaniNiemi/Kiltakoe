@@ -334,3 +334,29 @@ test('frozen combat inputs remain unchanged through all render paths', () => {
   assert.doesNotThrow(() => renderSignature(combat, 2));
   assert.equal(JSON.stringify(combat), before);
 });
+
+test('party hits lean away from facing with anchored feet and a matching flash', () => {
+  const baseline = renderSignature(makeCombat(), 0).calls.length;
+  for (const classId of ['leader', 'vanguard', 'rogue']) {
+    for (const faceX of [-1, 1]) {
+      function pixels(flash) {
+        const actor = makeActor(classId, { flash, faceX, range: 0 });
+        const { calls } = renderSignature(makeCombat('hallway', { party: [actor] }), 0);
+        return calls.slice(baseline).filter((call) => call.width === 1 && call.height === 1);
+      }
+      const idle = pixels(0);
+      const hit = pixels(0.16);
+      const bright = hit.filter((call) => call.color === PALETTE.text && call.alpha === 0.86);
+      assert.equal(bright.length, idle.length);
+      assert.equal(bright[0].x - idle[0].x, -2 * faceX);
+      const foot = Math.max(...idle.map((pixel) => pixel.y));
+      for (const [i, pixel] of idle.entries()) {
+        const shift = (bright[i].x - pixel.x) * faceX;
+        assert.ok(shift >= -2 && shift <= 0);
+        if (pixel.y === foot) assert.equal(bright[i].x, pixel.x);
+        assert.equal(bright[i].x, hit[i].x);
+        assert.equal(bright[i].y, pixel.y);
+      }
+    }
+  }
+});
