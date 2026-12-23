@@ -38,6 +38,14 @@ export function paintValley(ctx) {
   for (const [radius, color] of [[53, '#894259'], [46, '#b45354'], [41, '#ec794f'], [38, '#ffb660'], [36, '#ffdda0']]) {
     disc(334, 81, radius, color);
   }
+  // Light breaks through thin cloud banks across the lower moon.
+  for (let i = 0; i < 34; i++) {
+    const x = 312 + (i * 13) % 46;
+    const y = 62 + i * 19 % 42;
+    const w = 1 + i % 5;
+    box(x, y, w, 2, '#ffd18b');
+    box(x + 1, y + 2, w, 1, '#fff0b5');
+  }
   for (let i = 0; i < 53; i++) {
     const x = 183 + (i * 73) % 298;
     const y = 31 + (i * 37) % 90;
@@ -48,6 +56,17 @@ export function paintValley(ctx) {
     box(x - 6, y + 2, 24 + i % 31, 1, color);
   }
 
+  for (let i = 0; i < 28; i++) {
+    const x = (i * 113) % 480;
+    const y = 45 + i * 17 % 65;
+    if (x > 270 && x < 365 && y < 91) continue;
+    const band = Math.floor(y / 18);
+    for (let j = 0; j < 5; j++) {
+      const w = 5 + (i * j + j * 7) % 15;
+      box(x + j * 5, y - j % 3, w, 3, sky[band - 1]);
+      box(x + j * 5, y + 3, w, 1, sky[band + 1]);
+    }
+  }
   for (let x = 0; x < 480; x++) {
     const peak = Math.abs((x + 5) % 115 - 58);
     const y = 90 + Math.floor(peak * 0.84 + Math.sin(x * 0.2) * 3 + Math.sin(x * 0.75));
@@ -61,6 +80,7 @@ export function paintValley(ctx) {
   function spire(x, base, h, w) {
     const top = base - h;
     box(x - w, top, 2 * w + 1, h, night);
+    box(x - w, top, w, h, '#39223e');
     box(x - w, top, 2, h, '#58304a');
     box(x - w - 1, top, 2 * w + 3, 3, ink);
     box(x - w, top + 3, w, 1, '#843c48');
@@ -70,6 +90,16 @@ export function paintValley(ctx) {
     for (let i = 0; i <= w + 2; i++) {
       box(x - i, top - 3 * (w + 3 - i), 2 * i + 1, 3, night);
       box(x - i, top - 3 * (w + 3 - i), 1, 3, '#74394b');
+    }
+    for (let i = 1; i < w + 3; i++) {
+      const y = top - 3 * (w + 3 - i);
+      box(x - i, y, Math.ceil(i / 2), 3, '#522943');
+      box(x - i, y, 1, 2, '#d6704f');
+      if (i % 2) box(x - i + 1, y + 2, i, 1, '#843c48');
+    }
+    for (let y = top + 10; y < base; y += 14) {
+      box(x - w - 1, y, 2 * w + 3, 2, ink);
+      box(x - w - 1, y, w, 1, '#a24b49');
     }
     box(x - w - 1, top - 4, w + 1, 1, '#aa5550');
     const tip = top - (w + 3) * 3;
@@ -92,6 +122,15 @@ export function paintValley(ctx) {
   spire(350, 136, 35, 4);
   spire(381, 135, 38, 4);
   spire(398, 141, 27, 4);
+  for (let x = 354; x <= 376; x++) {
+    const h = 16 - Math.abs(x - 365);
+    box(x, 109 - h, 1, h + 18, night);
+    box(x, 109 - h, 1, 2, x < 365 ? '#b45648' : '#452642');
+  }
+  disc(365, 106, 5, '#71344a');
+  disc(365, 106, 4, '#fa9851');
+  box(365, 102, 1, 9, night);
+  box(361, 106, 9, 1, night);
   box(361, 120, 7, 11, '#ec794f');
   box(362, 118, 5, 10, '#ffbf63');
   for (const x of [355, 359, 369, 373, 389, 393]) {
@@ -103,12 +142,28 @@ export function paintValley(ctx) {
     box(x, y, 1, 165 - y, night);
     if (x % 7 < 2) box(x, y, 1, 4 + x % 9, '#38223b');
   }
+  // The torch road crosses a stone aqueduct above the lake.
+  for (let x = 293; x < 359; x++) {
+    const y = 158 - Math.floor((x - 293) * 0.41);
+    const arch = Math.abs((x - 293) % 13 - 6);
+    box(x, y, 1, 4 + Math.floor(arch * arch / 5), '#291933');
+    box(x, y, 1, 1, '#aa5249');
+    if (arch >= 5) box(x, y + 5, 1, 159 - y, '#291933');
+    if (!arch) box(x, y - 3, 1, 3, '#ffb356');
+  }
   for (let i = 0; i < 13; i++) box(363 - i * 5, 131 + i * 2, 2, 1, '#ec955c');
   box(0, 164, 480, 43, '#382543');
   for (let i = 0; i < 168; i++) {
     const y = i * 13 % 41;
     const x = 196 + i * 71 % 242;
     box(x, 164 + y, 2 + i % 19, 1, Math.abs(x - 328) < 14 + y ? '#ad5052' : '#573151');
+  }
+
+  for (let i = 0; i < 95; i++) {
+    const y = i * 7 % 39;
+    const x = 315 + ((i * 17 + i * i) % 37) - Math.floor(y / 4);
+    box(x, 165 + y, 2 + i % 9, 1, ['#763b50', '#d66952', '#924453'][i % 3]);
+    if (i % 4 === 0) box(x, 165 + y, 3, 1, '#ffb762');
   }
 
   // Dark banks and trees frame a quiet area for the title and controls.
@@ -126,6 +181,19 @@ export function paintValley(ctx) {
     [259, 55], [395, 62], [414, 115], [439, 143], [465, 212], [481, 240]]) {
     pine(x, 223, h, ink);
   }
+  // Sloping terraces of firelit shale, with grass breaking up their edges.
+  for (let i = 0; i < 180; i++) {
+    const x = 180 + (i * 73 + i * i * 7) % 283;
+    const y = 215 + i * 23 % 48;
+    const d = Math.abs(x - 327) + Math.abs(y - 225) * 2;
+    const w = 4 + i % 15;
+    box(x, y, w, 3, d < 60 ? '#4a2232' : '#171428');
+    box(x + 2, y, w - 2, 1, d < 53 ? '#a44735' : '#262039');
+  }
+  for (const [x, y, r] of [[9, 28, 62], [468, 30, 78], [16, 208, 38], [454, 211, 59],
+    [60, 257, 36], [207, 259, 44], [411, 267, 39], [242, 210, 17], [390, 219, 14]]) {
+    canopy(box, x, y, r);
+  }
   for (let i = 0; i < 65; i++) {
     box(266 + i * 31 % 111, 218 + i * 13 % 25, 2 + i % 7, 1, '#322033');
   }
@@ -138,40 +206,64 @@ export function paintValley(ctx) {
   }
 }
 
+// Layered leaf clusters, lit from the valley side.
+function canopy(box, x, y, radius) {
+  const facing = x < 300 ? 1 : -1;
+  for (let i = 0; i < radius * 2; i++) {
+    const a = i * 2.4;
+    const r = Math.sqrt(i / (radius * 2)) * radius;
+    const left = Math.round(x + r * Math.cos(a));
+    const top = Math.round(y + r * Math.sin(a) * 0.75);
+    const w = 6 + (i * 7) % 11;
+    const edge = facing * (left - x) > radius * 0.58;
+    for (let dy = -7; dy <= 6; dy++) {
+      const span = w - Math.floor(w * dy * dy / 72);
+      box(left - span, top + dy, 2 * span, 1, dy < 1 ? '#101629' : ink);
+    }
+    for (let j = 0; j < 6; j++) {
+      const lx = left + facing * (w - 3 - ((j * 7 + i) % w));
+      const ly = top - 6 + (j * j + i) % 5;
+      box(lx, ly, 3, 3, edge ? '#25374a' : '#17243a');
+      box(lx + facing, ly - 1, 2, 1, edge ? (j === 3 ? '#96504c' : '#396064') : '#203048');
+    }
+  }
+}
+
 const cloak = [
-  '......kkk........',
-  '...kkkMMmkk......',
-  '..kMMmmmmmmk.....',
-  '..kmmmmmmsmk.....',
-  '..kmsssssmmg.....',
-  '..kssssssmgk.....',
-  '...kssssssmk.....',
-  '..kRRRrrrgggk....',
-  '.kRRrrrRrrrMMk...',
-  '..krrrrrrRRmmg...',
-  '..krRrrrRrssmk...',
-  '.krrRrRrrrskmk...',
-  '.krrrRrrrrskgk...',
-  '.krRrrrRrrsksskk.',
-  'krrRrrrRrrrksmmgk',
+  '.....kk..k.......',
+  '..k.kGgkkGk..k...',
+  '..ggggrggggggg...',
+  '..kggggGGGGggk...',
+  '..kMmmmmmMMggk...',
+  '..kmmmmsssssMg...',
+  '...ksssssmmmgk...',
+  '...ksssssssmgk...',
+  '..krrRRRRRrrGk...',
+  '.krRRrrrrrRGGMk..',
+  '..krrrRRrrrRmmg..',
+  '..krrgGGgrrRsmk..',
+  '..krrrggrrrRsmk..',
+  '.krrRrgrrrRrsgk..',
+  '.krRrrgrrrRsskkk.',
+  '.krRrrrrrRrsksmgk',
   'krRrrrrrRrrkssssg',
-  'krrrrrrrrrrskksmk',
-  'kRRrrrrrrRRRkkssk',
+  'kRrrrRrRrrskkssmk',
+  'kggggggggggkkssgk',
   '.kkkkkkkkkkk.kmmg',
 ];
 const hood = [
-  '.....kkk.........',
-  '....kRrrkk.......',
-  '...kRrrrRrk......',
-  '..kRrrRrrrRk.....',
-  '..krrRrrrrrg.....',
-  '..krRrrrrrRg.....',
-  '.kRrrrrrrggk.....',
-  '.krrrRrrgggk.....',
-  'kRRrrrRrrrggk....',
+  '.......kkk.......',
+  '.....kkRrrkk.....',
+  '....kRrrrRrrk....',
+  '...kRrrrRrrRrk...',
+  '...krrrRrrRrgk...',
+  '..krRrrrrrRrgk...',
+  '..kRrrrrrrggk....',
+  '.kRrrrrrgggmk....',
+  'kRRrrrRrrrgmk....',
   '.krRRrrRRrgmk....',
-  '.krrrRRrrrgmg....',
-  '.krRrrrrrrskk....',
+  '.krggggggggmg....',
+  '.krRrrrRrrskk....',
   '.krRrrrRrrskmk...',
   'krrRrrrRrrrkgkk..',
   'krRrrrrrRrrksmmgk',
@@ -186,7 +278,7 @@ export function paintCamp(ctx, frame) {
     ctx.fillRect(x, y, w, h);
   }
   function guest(rows, x, flip, fabric, trim) {
-    const colors = { k: ink, s: '#211c32', m: '#554058', M: '#8a6671', g: '#f79350', r: fabric, R: trim };
+    const colors = { G: '#fff1aa', k: ink, s: '#211c32', m: '#554058', M: '#8a6671', g: '#f79350', r: fabric, R: trim };
     rows.forEach((row, y) => {
       for (let i = 0; i < row.length; i++) {
         if (row[i] !== '.') box(x + (flip ? 16 - i : i) * 2, 231 - (rows.length - y) * 2, 2, 2, colors[row[i]]);
@@ -202,6 +294,12 @@ export function paintCamp(ctx, frame) {
   box(271, 198, 1, 31, '#d28150');
   box(262, 196, 15, 2, '#c07442');
   box(267, 184, 5, 4, '#a95837');
+  box(269, 198, 1, 24, '#8e88a4');
+  box(267, 198, 5, 4, '#66618a');
+  box(268, 197, 3, 3, '#ffce71');
+  box(269, 198, 1, 1, '#ad233c');
+  box(263, 196, 13, 1, '#ffdf91');
+  for (let y = 189; y < 196; y += 2) box(268, y, 3, 1, '#92503f');
   guest(cloak, 278, false, '#6d2135', '#ae3540');
   guest(hood, 342, true, '#26304a', '#41546a');
   for (let i = 0; i < 9; i++) {

@@ -2,20 +2,20 @@
 export const GUILD_ICONS = {
   weapon: [
     '.............kkk',
-    '............kwMk',
-    '...........kwMsk',
-    '..........kwMsk.',
-    '.........kwMsk..',
-    '........kwMsk...',
-    '...k...kwMsk....',
-    '..kgk.kwMsk.....',
-    '..kGgkwMsk......',
-    '...kgGgsk.......',
-    '....kcGgk.......',
-    '...kbkkgGk......',
-    '..kbk..kgk......',
-    'kgmk....k.......',
-    'kGgk............',
+    '............kwwk',
+    '...........kwMmk',
+    '..........kwMmsk',
+    '.........kwMmsk.',
+    '........kwMmsk..',
+    '..kk...kwMmsk...',
+    '..kGkgkwMmsk....',
+    '..kgGgwMmsk.....',
+    '...kgccgsk......',
+    '....kcwgGkkk....',
+    '...kbgkkgGgk....',
+    '.kkbgk..kkk.....',
+    'kGggk...........',
+    'kgck............',
     '.kk.............',
   ],
   staff: [
@@ -78,13 +78,13 @@ export const GUILD_ICONS = {
     '.kGgggmk.kkkkkk.',
     '.ktcccbkkGgggmk.',
     '..kbbbk.ktcccbk.',
-    '..kbtbk..kbbbk..',
-    '..kbtbk..kbtbk..',
-    '.kGggbk..kbtbk..',
-    '.kbbbtbk.kGggbk.',
+    '..kBbbk..kbbbk..',
+    '..kBtbk..kBtbk..',
+    '.kGggbk..kBtbk..',
+    '.kBbttbk.kGggbk.',
     '.kbbbgGkkkbbbtbk',
-    '.ktbbbbbkkbbgGbk',
-    '.kkkkkkkktbbbbbk',
+    '.ktsstttkkbbgGbk',
+    '.kkkkkkkktsssttk',
     '........kkkkkkkk',
     '................',
     '................',
@@ -347,7 +347,7 @@ export const GUILD_ICONS = {
 // Story illustrations are decorative. They do not predict the arena or the boss.
 const skies = {
   dragon: ['#302338', '#753747', '#c26049', '#f7975d', '#ffe4a0'],
-  necromancer: ['#221d40', '#45366c', '#76579a', '#b490cb', '#c6f5ee'],
+  necromancer: ['#221d40', '#344061', '#477783', '#72c7bd', '#deffdf'],
   cult: ['#301f35', '#642442', '#aa3651', '#ec6353', '#ffbf73'],
 };
 
@@ -364,7 +364,7 @@ export function paintStory(ctx, story, type) {
       box(x - dx, y + dy, 2 * dx + 1, 1, color);
     }
   };
-  const moonX = type === 'collect' ? 54 : type === 'survive' ? 80 : 103;
+  const moonX = type === 'collect' ? 54 : type === 'survive' && story !== 'dragon' ? 80 : 103;
   for (const [i, color] of [night, dusk, haze, glow].entries()) box(0, i * 11, 160, 15, color);
   for (let i = 0; i < 32; i++) box(i * 43 % 160, i * i * 3 % 17, 1, 1, i % 4 ? haze : sun);
   disc(moonX, 21, 15, glow);
@@ -386,14 +386,18 @@ export function paintStory(ctx, story, type) {
   function tower(x, base, height, radius) {
     const top = base - height;
     box(x - radius, top, radius * 2 + 1, height, ink);
-    box(x + radius, top, 1, height, dusk);
+    box(x + radius, top, 1, height, haze);
+    box(x + radius - 1, top, 1, height, dusk);
+    box(x - radius - 1, top, 2 * radius + 3, 2, night);
+    box(x + 1, top, radius, 1, glow);
     for (let i = 0; i <= radius + 1; i++) box(x - i, top - (radius + 2 - i) * 2, i * 2 + 1, 2, ink);
+    for (let i = 1; i < radius + 2; i++) box(x + i, top - (radius + 2 - i) * 2, 1, 2, dusk);
     box(x, top - radius * 2 - 7, 1, 6, ink);
     for (let y = top + 2; y < base - 4; y += 6) box(x, y, 1, 2, glow);
   }
   const center = type === 'collect' ? 103 : type === 'survive' ? 80 : 62;
   if (type === 'survive') {
-    for (const x of [44, 116]) tower(x, 45, 15, 3);
+    for (const x of [44, story === 'dragon' ? 124 : 116]) tower(x, 45, 15, 3);
   }
   if (story === 'cult') {
     for (const x of [center - 17, center - 10, center + 10, center + 17]) {
@@ -401,6 +405,11 @@ export function paintStory(ctx, story, type) {
       box(x - 2, y, 5, 48 - y, ink);
       box(x - 1, y - 2, 3, 2, ink);
       box(x, y + 4, 1, 6, glow);
+    }
+    for (let i = -8; i <= 8; i++) {
+      const curve = Math.floor(Math.sqrt(64 - i * i));
+      box(center + i, 26 - curve, 1, 1, glow);
+      box(center + i, 26 + curve, 1, 1, glow);
     }
     disc(center, 26, 4, ink);
     disc(center, 26, 2, sun);
@@ -419,6 +428,63 @@ export function paintStory(ctx, story, type) {
     for (let i = 0; i < h; i++) {
       const w = Math.floor(i / 5 + (i % 5) / 2);
       box(x - w, 46 - h + i, w * 2 + 1, 1, ink);
+    }
+  }
+  // Foreground landmarks distinguish the three paths even in small cards.
+  if (story === 'dragon') {
+    const wyrm = [
+      '....kkkkk......................',
+      '......kkkkk.........kkkkk......',
+      '.......kkkkk......kkkk.........',
+      '.......kk.kkk....kkk...........',
+      '........k..kkk..kkk...k.k......',
+      '........k...kkkkkk..kkkkk......',
+      '...........kkkkkkkkkkkgkkk.....',
+      '.........kkkkkkkkkkk...kkkk....',
+      '.......kkk.kk.kk..........k....',
+      '..kkkkkk..k....kk..............',
+      '.kk......k.......k.............',
+    ];
+    wyrm.forEach((row, y) => {
+      for (let i = 0; i < row.length; i++) {
+        if (row[i] !== '.') box(moonX - 15 + i, y + 13, 1, 1, row[i] === 'g' ? glow : ink);
+      }
+    });
+  }
+  for (let x = 0; x < 160; x++) {
+    const distance = Math.abs(x - center);
+    const y = Math.round(47 + 2 * Math.cos(x * 0.13) - distance / 24);
+    box(x, y, 1, 13, night);
+    if (distance < 7 + (x % 3)) box(x, y, 1, 12, dusk);
+    else if (x % 4) box(x, y, 1, 1, dusk);
+  }
+  for (let i = 0; i < 6; i++) {
+    box(center - 3 - i, 44 + 2 * i, 7 + i * 2, 1, i < 3 ? haze : dusk);
+  }
+  for (const dir of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const x = center + dir * (13 + i * 11);
+      const y = 44 + i * 4;
+      if (story === 'necromancer') {
+        box(x - 1, y - 10, 3, 11, ink);
+        box(x - 4, y - 8, 9, 2, ink);
+        box(x + dir, y - 10, 1, 3, haze);
+        box(x - 2, y + 1, 5, 1, dusk);
+        disc(x + dir * 4, y - 3, 2, haze);
+        box(x + dir * 4, y - 6, 1, 4, sun);
+      } else {
+        box(x - 1, y - 4, 3, 6, ink);
+        box(x - 2, y - 5, 5, 2, ink);
+        box(x - 1, y - 8, 3, 3, glow);
+        box(x, y - 9, 1, 4, sun);
+        if (story === 'cult') {
+          for (let j = 0; j < 11; j++) {
+            const w = Math.floor(j / 3);
+            box(x + dir * 5 - w, y - 9 + j, 1 + w * 2, 1, ink);
+          }
+          box(x + dir * 5, y - 5, 1, 2, glow);
+        }
+      }
     }
   }
   for (let i = 0; i < 28; i++) box(i * 37 % 160, 36 + i * 7 % 17, 1, 1, i % 3 ? dusk : glow);
