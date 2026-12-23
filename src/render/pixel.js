@@ -314,6 +314,9 @@ const CLASS_PALETTES = {};
 for (const [classId, definition] of Object.entries(CLASS_DEFS)) {
   const classPalette = {
     ...BASE_PALETTE,
+    k: '#100c1e', X: '#617297', x: '#343557', m: '#a2beda', M: '#eafaff',
+    s: '#ffcf93', S: '#be6751', h: '#602c30', b: '#723f3a',
+    r: '#c82e49', g: '#f5ae45', G: '#fff3a7',
     c: definition.color,
     C: shadeColor(definition.color, 0.55),
     a: definition.accent,
@@ -446,6 +449,13 @@ const PARTY_SPRITES = {
   ]),
 };
 
+// Three successive highlights on the existing attack timer.
+const SWORD_ARC = [
+  compile(['GGG.......', '..wwG.....', '....wwG...', '......MG..', '........m.']),
+  compile(['...m..', '....M.', '....wG', '....ww', '....ww', '....wG', '...wG.', '..GM..', '.m....']),
+  compile(['........M', '......Gw.', '....Gww..', '...wwG...', 'GGG......']),
+];
+
 const ROGUE_BLADES = compile([
   '................',
   '................',
@@ -523,63 +533,230 @@ const ROGUE_THROW_GEAR = compile([
   '................',
 ]);
 
+// Larger combat silhouettes retain the small portraits for guild and HUD use.
+const COMBAT_HEROES = {
+  leader: compile([
+    '..........k...........',
+    '.....k...kGk...k......',
+    '....kgk.kGwgk.kgk.....',
+    '....kGggGrrgGgggk.....',
+    '....kggGGggggCCCk..k..',
+    '....kCggCCggCCbbk.kwk.',
+    '...khGBBhBBbhhhhk.kMk.',
+    '...khBBssbhssShhk.kMk.',
+    '...kBhskwsskwShbk.kMk.',
+    '...khSskessekSbhk.kmk.',
+    '....khSssBBsSbhk..kmk.',
+    '...kkrrhhbbbhrrkk.kmk.',
+    '..kGggGkrrrrrgMmmkkXk.',
+    '.kGCCCCgkgggcXmXxkgggk',
+    '.kggrrrCkMmmmXxCkkkbk.',
+    '.kGrrGrrkmXXxkCkkssSk.',
+    '.kgrGGGgkbgGgbbkgkkbk.',
+    '.kCrrGrrkXmmmXkCrk.k..',
+    '..kCrrrCkmXXxmrCrrk...',
+    '..krkCkkxXxkXXxkCCk...',
+    '.krCrkbbbk..kbbbkCk...',
+    'kCCkkmXxxk..kXmXxkk...',
+    'kk..kkkkkk..kkkkkk....',
+  ]),
+  vanguard: compile([
+    '....kkkkkk.........',
+    '..kkaccccCkk.......',
+    '.kacccCCCccCk......',
+    'kccCkkkCCkggkk.....',
+    'kCCk..kkkGMMmmkk...',
+    'kCk..kMwMmgmXXxxk..',
+    'kk..kMMmmmgmXXxxk..',
+    '....kMmmXXgXXXXxk..',
+    '....kmMmmmmmmmXXk..',
+    '....kXkkkkkkkkXxk..',
+    '...kkmXkaakkakXxkk.',
+    '..kMMmXmXkXXkXmmXXk',
+    '.kGaacGkXmmXmXkXxxk',
+    'kGcccccgkXXXXXkbkk.',
+    'kaccGccCkmmXxxkssk.',
+    'kccGGGcCkXxCbbkkk..',
+    'kCcCGcCCkgggggk....',
+    'kCCcGcCCkmXcccCk...',
+    '.kCCcCCkXXXccCCk...',
+    '..kCCckmXXkkmmmXk..',
+    '...kkkXxxk.kXxxk...',
+    '....kmXXXk.kmXXXxk.',
+    '....kkkkkk.kkkkkkk.',
+  ]),
+  mender: compile([
+    '........k...........',
+    '.......kak.......v..',
+    '......kawwk.....vVv.',
+    '.....kawaaakk..vVwVv',
+    '....kawagcaCck..vVv.',
+    '...kawagcccCCk.kgvgk',
+    '..kawagcCCCCCck.kgk.',
+    '..kaagCkkkkkkCk.kbk.',
+    '..kagCksssssSkCkkbk.',
+    '..kacCksksskSkCkkbk.',
+    '.kwaCcksksskSkckkbk.',
+    '.kwaCccksssSkcckkbk.',
+    '.kmacccggGGgccckkbk.',
+    'kMmaacccgvgcCCkkssSk',
+    'kmXkcccgGGgCCkbkkbk.',
+    '.ksskCccggCCkck.kbk.',
+    '..kkkacagacCkck.kbk.',
+    '...kwacagaCCcCkkkbk.',
+    '..kwaccagcaCCcCkkbk.',
+    '..kaaccagcaCcCCkkbk.',
+    '.kacccagggaaccCkkbk.',
+    '.kgggGGgggggggCkkbk.',
+    '..kkkkkkkkkkkkk..k..',
+  ]),
+  arcanist: compile([
+    '............kkkkk....',
+    '..........kkUuuCk....',
+    '........kkUucckk.....',
+    '.......kUuccCk....u..',
+    '......kUuucCCk...uUu.',
+    '.....kUucccCCk..uUwUu',
+    '....kUucccccCCk..uUu.',
+    '....kggGGggggCk.kguGk',
+    '..kkUucccccccCCkkgbk.',
+    '.kUuccccccCCCCCCkkbk.',
+    'kccCCCCkkkkkkkkkkkbk.',
+    '.kkkkCkkUUkUkCkk.kbk.',
+    '....kCkkukkkkCk..kbk.',
+    '...kUuccggggcCkk.kbk.',
+    '..kUucCcgUgCCkxkkssk.',
+    '.kUucCkCCgCCkXxkkkbk.',
+    '.kCskkccgggbbkk..kbk.',
+    '..kkkUccCgCccCk..kbk.',
+    '...kUuccCgCCccCk.kbk.',
+    '..kUuccCkgkCCccCkkbk.',
+    '.kUuccCkgggkCcccCkbk.',
+    'kCCCkkkbbbbbkCCckkbk.',
+    'kkkk..kkk.kkk.kkk.k..',
+  ]),
+  ranger: compile([
+    '...........kk.........',
+    '..........kack........',
+    '...a....kkaccCk.......',
+    '..aa...kaccccCCk.k....',
+    '..ka..kacccCCCck.kgk..',
+    '.b.k.kaccCCCCCCck.kBk.',
+    '.ab.kaccCCkkkkkCk.kBk.',
+    '..b.kacCkhBBbhhkk..kbk',
+    '..b.kcCkhsssssSk...kBk',
+    '..b.kCcksksSkSSk...kBk',
+    '...kkCcksksSkShk...kBk',
+    '..kacCckkssSShk....kbk',
+    '.kacccCggccCCkk...kgk.',
+    '.kcCkmmmbbCCkXkkkksSk.',
+    '.kCskXmmXbbkXXkkkksSk.',
+    '..kkkCXxXXbbkk....kgk.',
+    '..kcckbgGggbk......kbk',
+    '.kaccCkCccCCk......kBk',
+    '.kccCkXmXkXXxk....kBk.',
+    '.kCCkkXXxkXxxk...kBk..',
+    '.kk.kbbbk.kbbbk..kgk..',
+    '...kbbbXk.kXbbbk.k....',
+    '...kkkkkk.kkkkkk......',
+  ]),
+  rogue: compile([
+    '.........kkkk.....',
+    '.......kkaccCkk...',
+    '......kaccCCCCck..',
+    '.....kaccXXXxxCck.',
+    '....kaccXXxxkkxCCk',
+    '....kccXxkkkSSkxCk',
+    '...kccXkkssssSSkCk',
+    '...kcCXksakksakkCk',
+    '...kCCXksckksckXk.',
+    '...kCCXkxxxxxxxkk.',
+    '..kkCcxkXXxxxkk...',
+    '.kacccCkrrrrCCkk..',
+    'kaccCCkrrccCrXxxk.',
+    'kCCkkXmXbbgXkXkkk.',
+    '.kkkXxxkkbbbXkk...',
+    '...ksskXxxgbXksSk.',
+    '....kkkbbgGgbkkk..',
+    '....kCCXXcccCCk...',
+    '...kCCXXxkkXXxk...',
+    '..kCCXmXk..kXmxk..',
+    '..kkkbbbk..kbbbk..',
+    '...kbbbxk..kxbbbk.',
+    '...kkkkkk..kkkkkk.',
+  ]),
+};
+
 const ENEMY_SPRITES = {
   grunt: compile([
-    '..k.......k.....',
-    '..kBk...kkBk....',
-    '..kMBkkkBmXk....',
-    '...kXmMmXxk...Mk',
-    '...kMXxXXxk..kmk',
-    '...kkrkkrrk..kmk',
-    '...kMBmBBXk.kXk.',
-    '..kkBkBkkBk.gbg.',
-    '.kmcCkBkBkCkkbk.',
-    '.kXkkcCggCkBkbk.',
-    '.kBkkBbkBBkk.k..',
-    '..kkkbggbbk.....',
-    '...kCckkCcCk....',
-    '...kBXk.kBXk....',
-    '..kXXxk.kXXxk...',
-    '..kkkkk.kkkkk...',
+    '..k.........k......',
+    '..kBk......kBk.....',
+    '..kMBkk..kkBMk.....',
+    '..kXmMMmmmmmXk...k.',
+    '...kmMMmmXXxxk..kMk',
+    '...kMmmXXXXxxk.kMMk',
+    '...kXxkkkkkkxk.kMmk',
+    '...kXkRrkkrRkk.kmxk',
+    '...kXkrrkkrCkk.kXxk',
+    '...kkBMBkkMBk.kXXk.',
+    '..kcckBBBBBkk.kgggk',
+    '.krcCCkBkBkCck.kbk.',
+    'kXmmxkggggkkXkBBk..',
+    'kXXxkBMMBBkkXkkbk..',
+    '.kBBkkXXxxkkk..k...',
+    '..kkkccggCck.......',
+    '...kccCkkCCck......',
+    '...kXmk..kXmk......',
+    '..kXXXk..kXXXk.....',
+    '..kkkkk..kkkkk.....',
   ]),
   shooter: compile([
-    '......kk........',
-    '....kkrcCkk.....',
-    '...krcCCxxCk....',
-    '..krcCkkkkxCk...',
-    '..kcCkBrkrkk....',
-    '..kCkkBkBBk...g.',
-    '..kCckkkBk..kBk.',
-    '.krcCkccCk.kBk..',
-    '.kCkXbggkkBBk...',
-    '..kBkmmbBBkkk...',
-    '..kkkgBBkgkmMk..',
-    '...kBBbgbCk.kg..',
-    '..kBkCckkCCk....',
-    '.kgkXbk.kXbk....',
-    '...kbXk.kXXbk...',
-    '...kkkk.kkkkk...',
+    '.........kk.........',
+    '.......kkrcCkk......',
+    '.....kkrrccCCCk.....',
+    '....krcccccCCxxk....',
+    '...krccccCCxxxkk....',
+    '...kcccCCkkkkkxk....',
+    '...kcCCkkrrkkrkk....',
+    '...kCCxkBRrkRrk..kgk',
+    '..kCcxkkBBkkBBk..kBk',
+    '..kCccCkkBBBBk..kBkk',
+    '..krcCckkBkBkk.kBk..',
+    '.kcrccCCkgCkk.kBk...',
+    '.kcckXXkkgbbkkBk....',
+    '.kCkBMMBBkkXkBkk....',
+    '..kkkXXkbbBgkkBk....',
+    '...kccCggCck..kBk...',
+    '..krcCCkkCCck..kBk..',
+    '.kCCkkbk.kbbk...kgk.',
+    '.kkkXxxk.kXxxk......',
+    '...kkkkk.kkkkk......',
   ]),
   brute: compile([
-    '...kk.......kk......',
-    '..kMBk.....kBMk.....',
-    '..kXmBkkkkkBmXk..kk.',
-    '...kXmmMmXmmXk..kmMk',
-    '...kXmkXgXkmXk.kmMXk',
-    '..kkXkrkkkrkXkkmMMXk',
-    '.kmXkBkBBBkBkXkkbXk.',
-    'kMMmXkBkBkBkmmMkbk..',
-    'kmXxxXkcccCXxXxkbk..',
-    'kXxkrcCkgkCccCkkbk..',
-    '.kBkkCkmmmXkCkkBBk..',
-    'kBBXkkXmxmXkk.kXXk..',
-    'kXmXkbggGggbk..kk...',
-    '.kXkkrcCkCcck.......',
-    '..kkXmmXkXmmXk......',
-    '..kXxxXk.kXxxk......',
-    '..kbbbXk.kXbbbk.....',
-    '.kXmmXxk.kXmmmXk....',
-    '.kkkkkkk.kkkkkkk....',
+    '...kk...........kk........',
+    '..kMBk.........kBMk.......',
+    '..kMBkk..kkkk.kkBMk.......',
+    '..kXMMBkkmMMmkBMMXk....kk.',
+    '...kXmmMMmggmmmXXk....kMmk',
+    '...kXmMMmgRRgXXXxk...kMMXk',
+    '...kXmmXXXggXXXXxk..kMMmxk',
+    '...kXXkkkXmmXkkkxk.kMmmXxk',
+    '..kkXkRrrkkkkrrRkkkmmXXxk.',
+    '.kMMXkrrCkXXkCrrkXmXxxkk..',
+    'kMMmmkBkkBBBBkkBkXXxkbk...',
+    'kmXXxxkBBkBBkBBkxxxkkbk...',
+    'kXxxkkCkBkBBkBkccCk.kbk...',
+    '.kkkXkcckkkkkkrcCkk.kbk...',
+    '.kMMxkXXmccccXXxkXkkBBk...',
+    'kMMXxkXmXgggXmXxkxxkBBk...',
+    'kXxxkkXXXmmmXXXxkkk.kbk...',
+    'kBBBkbbbgGGGgbbbbk..kkk...',
+    '.kkkkrccCGgGCCccCk........',
+    '...krcCCkkkkkcccCk........',
+    '...kMMmXxk..kMmmXk........',
+    '...kXXxxxk..kXXxxk........',
+    '..kmmXXXxk..kmmXXXk.......',
+    '..kkkkkkkk..kkkkkkk.......',
   ]),
 };
 
@@ -597,89 +774,99 @@ const DOWN_SPRITE = compile([
 // Final bosses use larger, deliberately blocky matrices rather than scaled
 // vector drawings. Each has a different silhouette and story palette.
 const BOSS_SPRITES = {
-  dragon: compile([
-    '..kk........................kk..',
-    '.kRrk.....k..........k.....krRk.',
-    'kRrcCk....kB........Bk....kCcrRk',
-    'krkrcCk...kMB..kk..BMk...kCcrkrk',
-    'kkCkrcCk..kXBkkRRkkBXk..kCcrkCkk',
-    '.kCCkrcCkkkXmrRrrRrmXkkkCcrkCCk.',
-    '.krCckrcCkRrcrrccrrcrRkCcrkcCrk.',
-    'krcCckrckRRrrCrrrrCrrRRkcrkcCcrk',
-    'krCckCckkrkgGwkrrkwGgkrkkcCkcCrk',
-    'kCckkCCkkCkkkrRrrRrkkkCkkCCkkcCk',
-    'kCk.kCckkXrrRrkkkkrRrrXkkcCk.kCk',
-    'kk..kCkkmkcBrrccccrrBckmkkCk..kk',
-    'k...kkkmrkBkwkMkkMkwkBkrmkkk...k',
-    '....kkrrckkBkkkrrkkkBkkcrrkk....',
-    '...kRrcCkXkkBkrRRrkBkkXkCcrRk...',
-    '..kRrccCkrcCkcBBBBckCcrkCccrRk..',
-    '..krCkCrkcrrXkgGGgkXrrckrCkCrk..',
-    '.krcCkkrckccCkgBBgkCcckcrkkCcrk.',
-    '.kkCkkRrcCkckXgGGgXkckCcrRkkCkk.',
-    '..kkkrCkkCckkkcCCckkkcCkkCrkkk..',
-    '...krcCk.krrckkkkkkcrrk.kCcrk...',
-    '..kRrcCk.krcCk....kCcrk.kCcrRk..',
-    '..kBBBXk.kBBBXk..kXBBBk.kXBBBk..',
-    '.kkkkkkk.kkkkkkkkkkkkkk.kkkkkkk.',
-  ]),
   necromancer: compile([
-    '...........gg...........',
-    '......k..k.GG.k..k......',
-    '.....kBk.GkggkG.kBk.....',
-    '.....kMBkgGggGgkBMk.....',
-    '......kBggkggkggBk......',
-    '.....knNnccCCccnNnk.....',
-    '....knnckkkkkkkkcnnk....',
-    '....kNckwMBBBBMwkcNk....',
-    '....knCkMBBmmBBMkCnk....',
-    '.k..kcckBkvBBvkBkcck..k.',
-    '.Bk.kkCkBkkBBkkBkCkk.kB.',
-    '.kBkkcnkMBMkkMBMknckkBk.',
-    '.kMBmnCkkBkBBkBkkCnmBMk.',
-    '.kBXnCckkkkkkkkkkcCnXBk.',
-    '.kkcncckgGggggGgkccnckk.',
-    'knNnckkXkgnUUngkXkkcnNnk',
-    'kncckBkmXkgUUgkXmkBkccnk',
-    'kcckBBkXmkggggkmXkBBkcck',
-    'kCkBBkknXkCggCkXnkkBBkCk',
-    'kkkBkkNncCkggkCcnNkkBkkk',
-    '..kkkNnckgCkkCgkcnNkkk..',
-    '...knncckgCnnCgkccnnk...',
-    '..kNncckgCkcckCgkccnNk..',
-    '..kncck.kcckkcck.kccnk..',
-    '.knCck..kCcCCcCk..kcCnk.',
-    '.kCck..kcckCCkcck..kcCk.',
-    '.kck...kCk.kk.kCk...kck.',
-    '..k....kk......kk....k..',
+    '..............kk..............',
+    '........k....kGGk....k........',
+    '......k.gk..kgvvgk..kg.k......',
+    '.....kBkgGkkgGVVGgkkGgkBk.....',
+    '.....kMbgGggggvvggggGgbMk.....',
+    '......kBgCgkkggggkkgCgBk......',
+    '......kngggGGggggGGgggnk......',
+    '.....knnCkgkkggggkkgkCnnk.....',
+    '....kNncCkMMwwwwwwMMkCcnNk....',
+    '.k..kuncCkMBBBBBBBBMkCcnuk..k.',
+    '.kB.kcnCkBMkkkkkkkkMBkCnck.Bk.',
+    '.kMBkCnCkBkVvvkkvvVkBkCnCkBMk.',
+    '..kMBkCCkBkvvkkkkvvkBkCCkBMk..',
+    '..kXMkkCkMBkkBkkBkkBMkCkkMXk..',
+    '..kXmngCkkBBkBBBBkBBkkCgnmXk..',
+    '.kknncngCkBkkBkkBkkBkCgncnnkk.',
+    'kNnncCCkgCkkkkkkkkkkCgkCCcnnNk',
+    'kcncCkkkXggGGggggGGggXkkkCcnck',
+    'kCcCkBBkmXkgGgvvgGgkXmkBBkCcCk',
+    'kCCkMBkkXmkggvVVvggkmXkkBMkCCk',
+    '.kckBBkkXxkCgVwwVgCkxXkkBBkck.',
+    '..kkBkkcmXkCggvvggCkXmckkBkk..',
+    '...kkkNccCkXggggggXkCccNkkk...',
+    '.v..knncCCkgXkggkXgkCCcnnk..v.',
+    '.VvknccCCkgCkcggckCgkCCccnkvV.',
+    'vvkNncCkkgCCkcggckCCgkkCcnNkvv',
+    '.kNccCk.gCCknCkkCnkCCg.kCccNk.',
+    '.kncCk.kCCk.ncCCcn.kCCk.kCcnk.',
+    'kcck..kCck..kCccCk..kcCk..kcck',
+    'kk...kkk....kkkkkk....kkk...kk',
+  ]),
+  dragon: compile([
+    '...kk..........................kk...',
+    '..kRRk......k..........k......kRRk..',
+    '.kRrrck.....kB........Bk.....kcrrRk.',
+    'kRrcCcck....kMB......BMk....kccCcrRk',
+    'krrccCcck....kMB....BMk....kccCccrrk',
+    'kRkrrCCcck...kMMBkkBMMk...kccCCrrkRk',
+    'krCkrrCccck.kXBBkggkBBXk.kcccCrrkCrk',
+    'kcCCkrCckrkkXmrggRRggrmXkkrkcCrkCCck',
+    'kckCCkrkcckMrRrrrrrrrrRrMkcckrkCCkck',
+    'kCckcckkckXRRrrccrrccrrRRXkckkcckcCk',
+    'kCCckckcckgrGgrRrccrRrgGrgkcckckcCCk',
+    'kcCkCckCkkkGwMkrRggRrkMwGkkkCkcCkCck',
+    'kCk.kCckXckkGwkccRRcckwGkkcXkcCk.kCk',
+    'kk..kCkXrcckkkkgrrrrgkkkkccrXkCk..kk',
+    '....kkmRrccckRrrccccrrRkcccrRmkk....',
+    '....krRRrrcckrRkkrrkkRrkccrrRRrk....',
+    '...kRrrccCCckgrrrrrrrrgkcCCccrrRk...',
+    '...krrrrkCcckMBBMBBMBBMkccCkrrrrk...',
+    '..krrccCkCCcckBkBkkBkBkccCCkCccrrk..',
+    '..kRccCckCkkcckkkggkkkcckkCkcCccRk..',
+    '..krccCCkk.kcCggGGGGggCck.kkCCccrk..',
+    '..kccCCk..krCkggbbbbggkCrk..kCCcck..',
+    '.krrccCk.krrCkgbbggbbgkCrrk.kCccrrk.',
+    '.kRrcck..krcckggGGGGggkccrk..kccrRk.',
+    'kBBkBkBk.kBkkBkkkkkkkkBkkBk.kBkBkBBk',
+    'kMkkMkkk.kMkkMk......kMkkMk.kkkMkkMk',
+    'kk.kk....kk..kk......kk..kk....kk.kk',
   ]),
   cultist: compile([
-    '..kk................kk..',
-    '.kRrk......gg......krRk.',
-    '.krcCk....kGGk....kCcrk.',
-    '.kCcrk...kggggk...krcCk.',
-    '..kCcrkkkgrggrgkkkrcCk..',
-    '...kCcrrgGkggkGgrrcCk...',
-    '....kkrcgkggggkgcrkk....',
-    '.....kcgGBBBBBBGgck.....',
-    '....krcgBkkGGkkBgcrk....',
-    '....kccgBkwkkwkBgcck....',
-    '...krcCkgBkrrkBgkCcrk...',
-    '...kcCckkgBkkBgkkcCck...',
-    '..krcCcgkckBBkckgcCcrk..',
-    '.akcckgCkcgkkgckCgkccka.',
-    'kGkckgkCkcgRRgckCkgkckGk',
-    'kRkckgkCkckwwkckCkgkckRk',
-    'kgkBkkcrCkgGGgkCrckkBkgk',
-    '.kBBkkrcCkgkkgkCcrkkBBk.',
-    '..kkkrccCkgGGgkCccrkkk..',
-    '...kRrcCkCkggkCkCcrRk...',
-    '...krcCkkckggkckkCcrk...',
-    '..kRrcCkCckggkcCkCcrRk..',
-    '..krcCkkcckggkcckkCcrk..',
-    '.krccCkccCkggkCcckCccrk.',
-    '.kgggkgGgggGGgggGgkgggk.',
-    '..kkkkkkkkkkkkkkkkkkkk..',
+    '.kk......................kk.',
+    '.kRk.........kk.........kRk.',
+    '.kRrk.......kggk.......krRk.',
+    '.kRrck.....kGGGGk.....kcrRk.',
+    '.kcrrck...kGgrrgGk...kcrrck.',
+    '..kcrrck.kGgrRRrgGk.kcrrck..',
+    '..kccrrkgGgGggggGgGgkrrcck..',
+    '...kcccrkgCCkggkCCgkrccck...',
+    '....kCcrrgGGGGGGGGgrrcCk....',
+    '.....krcCgMMBBBBMMgCcrk.....',
+    '....krcckgBkkkkkkBgkccrk....',
+    '....krcCkBkwwkkwwkBkCcrk....',
+    '...krrcCkBkRRkkRRkBkCcrrk...',
+    '..krccCkCgBkkBBkkBgCkCccrk..',
+    '..krcCkckgkBBkkBBkgkckCcrk..',
+    '.kRcckCcckgkkggkkgkccCkccRk.',
+    'kRcckCkccCgGggggGgCcckCkccRk',
+    'krckgkXkcCkgGrrGgkCckXkgkcrk',
+    'kckgGkXxkckgrRRrgkckxXkGgkck',
+    'kkgGgkXXkCkgRwwRgkCkXXkgGgkk',
+    '.kgBkkrccCkgrRRrgkCccrkkBgk.',
+    '..kBkkrccCkgGrrGgkCccrkkBk..',
+    '...kkRrcCkgkggggkgkCcrRkk...',
+    '...kRrccCkgckggkcgkCccrRk...',
+    '..kRrccCkgcCkggkCcgkCccrRk..',
+    '..krrcCkgccCkggkCccgkCcrrk..',
+    '.kRrcCkggcCCkggkCCcggkCcrRk.',
+    '.krcCkgccCkCkggkCkCccgkCcrk.',
+    'krcCkgccCk.kCggCk.kCccgkCcrk',
+    'kgggkkggk..kkkkkk..kggkkgggk',
+    'kkkk..kk............kk..kkkk',
   ]),
 };
 
@@ -1147,8 +1334,7 @@ function drawStaticScene(ctx, scene, sceneId) {
     rect(ctx, 0, 0, inset, HEIGHT, shade, 0.13);
     rect(ctx, WIDTH - inset, 0, inset, HEIGHT, shade, 0.13);
   }
-  drawLandmarks(ctx, scene, sceneId);
-  paintCourt(ctx, sceneId, rect);
+  paintCourt(ctx, sceneId, rect, () => drawLandmarks(ctx, scene, sceneId));
 }
 
 function drawSceneBorder(ctx, scene) {
@@ -1202,14 +1388,22 @@ function enemyPalette(combat, actor) {
   const color = story ? story.color : PALETTE.ember;
   const palette = {
     ...BASE_PALETTE,
+    k: '#100a1a', X: '#515177', x: '#302341', m: '#8797be', M: '#c2d2ec',
+    B: '#dfbf8c', v: '#55ffe0', V: '#c5fff3',
     c: shadeColor(color, 0.72),
     C: shadeColor(color, 0.42),
     a: story ? shadeColor(color, 1.35) : PALETTE.gold,
-    r: color,
-    R: shadeColor(color, 1.25),
-    n: story && story.id === 'necromancer' ? story.color : BASE_PALETTE.n,
-    N: story && story.id === 'necromancer' ? shadeColor(story.color, 1.35) : BASE_PALETTE.N,
+    r: '#f54444',
+    R: '#ffba5e',
   };
+  if (storyId === 'necromancer') {
+    Object.assign(palette, { n: '#7162b7', N: '#c4a0fa', c: '#5d428d', C: '#322357',
+      B: '#abbcbf', g: '#d49b4e', G: '#ffe996', v: '#14eac3', V: '#c1fff4' });
+  } else if (storyId === 'dragon') {
+    Object.assign(palette, { c: '#a1253a', C: '#501531', r: '#ef4833', R: '#ff9960' });
+  } else if (storyId === 'cult') {
+    Object.assign(palette, { c: '#86204a', C: '#401636', r: '#d52a5f', R: '#ff7864' });
+  }
   PALETTE_IDS.set(palette, `enemy:${key}`);
   return ENEMY_PALETTE_CACHE.set(key, palette);
 }
@@ -1418,7 +1612,7 @@ function actorVisual(actor, combat, isParty, index, seconds) {
     const classId = CLASS_DEFS[actor.classId] ? actor.classId : 'leader';
     const posing = attackPose(actor);
     const vertical = Math.abs(faceY) > Math.abs(faceX);
-    sprite = PARTY_SPRITES[classId] || PARTY_SPRITES.leader;
+    sprite = COMBAT_HEROES[classId] || COMBAT_HEROES.leader;
     if (classId === 'rogue') gear = posing ? ROGUE_THROW_GEAR : ROGUE_BLADES;
     palette = CLASS_PALETTES[classId] || CLASS_PALETTES.leader;
     if (classId === 'vanguard') {
@@ -1452,9 +1646,10 @@ function drawShadow(ctx, actor, visual) {
   const x = Number(actor.x);
   const y = visual.foot + 1;
   const radius = visual.radius * (visual.bossKind ? 1.25 : 0.9);
-  rect(ctx, x - radius, y - 1, radius * 2, 2, PALETTE.ink, 0.34);
-  rect(ctx, x - radius * 0.65, y + 1, radius * 1.3, 2, PALETTE.ink, 0.28);
-  rect(ctx, x - radius * 0.35, y - 2, radius * 0.7, 1, PALETTE.ink, 0.3);
+  rect(ctx, x - radius * 0.6, y - 3, radius * 1.2, 1, '#080919', 0.5);
+  rect(ctx, x - radius, y - 2, radius * 2, 3, '#080919', 0.74);
+  rect(ctx, x - radius * 0.7, y + 1, radius * 1.65, 2, '#080919', 0.62);
+  rect(ctx, x + 1, y + 3, radius * 0.8, 1, '#080919', 0.4);
 }
 
 function drawHpBar(ctx, actor, visual, isParty) {
@@ -1485,21 +1680,28 @@ function drawActor(ctx, actor, combat, isParty, index, seconds, cacheState = nul
   } else {
     const { scale, flipX, palette, left, top } = visual;
     const lean = isParty ? (flipX ? 2 : -2) * clamp(flash / PARTY_HIT_SECONDS, 0, 1) : 0;
-    const spearX = flipX ? -4 : 4;
+    const spearX = flipX ? -2 : 6;
     function drawLayers(override, alpha) {
       const options = { scale, flipX, lean, alpha, override };
       blitCached(ctx, cacheState, visual.sprite, palette, left, top, options);
-      if (visual.gear) blitCached(ctx, cacheState, visual.gear, palette, left, top, options);
+      if (visual.gear) blitCached(ctx, cacheState, visual.gear, palette, left + 2, top + 5, options);
       if (visual.weapon) {
         options.flipY = visual.weaponFlipY;
-        blitCached(ctx, cacheState, visual.weapon, palette, left + spearX, top + 2, options);
+        blitCached(ctx, cacheState, visual.weapon, palette, left + spearX, top + 6, options);
         if (visual.weaponOverlay) {
           blitCached(ctx, cacheState, visual.weaponOverlay, palette, left + spearX + visual.weaponOffsetX,
-            top + 2 + visual.weaponOffsetY, { ...options, alpha: alpha * 0.84 });
+            top + 6 + visual.weaponOffsetY, { ...options, alpha: alpha * 0.84 });
         }
       }
     }
     drawLayers(null, 1);
+    if (isParty && actor.classId === 'leader' && attackPose(actor)) {
+      const phase = Math.min(2, Math.floor((actor.attackInterval - actor.attackTimer) * 18));
+      const arc = SWORD_ARC[phase];
+      const offset = phase === 1 ? 12 : 7;
+      const arcX = actor.x + (flipX ? -offset - arc.width : offset);
+      blitCached(ctx, cacheState, arc, palette, arcX, top + 3 + phase * 6, { flipX });
+    }
     if (isParty && actor.ward > 0) {
       const x = actor.x + 7;
       const y = top + 2;

@@ -652,3 +652,13 @@ test('level-five capstone effects are distinct finite pixel cues', () => {
   });
   assert.equal(new Set(signatures).size, effects.length);
 });
+
+test('Oathleader sword arc follows attack phase and facing without moving the actor', () => {
+  function pose(timer, faceX = 1) {
+    const leader = makeActor('leader', { attackTimer: timer, attackInterval: 1, faceX });
+    return renderSignature(makeCombat('forest', { party: [leader] }), 0).signature;
+  }
+  assert.equal(pose(0), pose(0.7));
+  assert.equal(new Set([pose(0), pose(1), pose(0.93), pose(0.86)]).size, 4);
+  assert.notEqual(pose(0.93), pose(0.93, -1));
+});

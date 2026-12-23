@@ -7,7 +7,7 @@ const cold = ['#124855', '#168584', '#37c6b0', '#acffe0'];
 const fire = ['#632437', '#b7462e', '#f68437', '#ffdb77'];
 const violet = ['#45205c', '#753786', '#ba69cd', '#f3b2fb'];
 
-export function paintCourt(ctx, id, rect) {
+export function paintCourt(ctx, id, rect, drawLandmarks) {
   const crypt = id === 'necromancer-main-room';
   const keep = id === 'castle-hallway';
   const library = id === 'arcane-library';
@@ -136,6 +136,7 @@ export function paintCourt(ctx, id, rect) {
       for (let j = -3; j <= 3; j++) box(dx - 3 + Math.abs(j), dy + j, 7 - 2 * Math.abs(j), 1, light[1], 0.38);
     }
   }
+  if (!hall) drawLandmarks();
   if (hall) {
     // Broad broken flagstones and low contrast inlays in the battle plane.
     for (let j = 0; j < 15; j++)
@@ -157,6 +158,7 @@ export function paintCourt(ctx, id, rect) {
         box(x + 6, y + 3, 2, 5, light[1], 0.55);
       }
     }
+    drawLandmarks();
     box(0, 0, 480, 51, p[0]);
     for (let j = 0; j < 6; j++)
       for (let i = -1; i < 25; i++) {
@@ -239,7 +241,9 @@ export function paintCourt(ctx, id, rect) {
     }
   }
   function bough(x, y, w) {
-    oval(x, y + 3, w + 1, 9, p[0]);
+    // Stagger the low silhouette and overlap lobes along the sunward edge.
+    const tip = roll(4);
+    oval(x + 2, y + 3, w + 1, 9 + tip, p[0]);
     oval(x, y, w, 9, p[1]);
     oval(x - 2, y - 3, w - 3, 7, p[2]);
     for (let j = 0; j < 16; j++) {
@@ -251,8 +255,15 @@ export function paintCourt(ctx, id, rect) {
       box(dx - 3, dy - 1, 4, 2, p[shade + 1]);
       if (j % 3 === 0) box(dx - 4, dy, 3, 2, p[shade + 2]);
     }
-    box(x - 7, y - 9, 8, 2, p[3]);
-    box(x - 4, y - 10, 4, 2, p[4]);
+    for (let i = 0; i < 5; i++) {
+      const dx = x - w + 2 + i * 5;
+      const dy = y - 4 - roll(7) + Math.abs(2 - i) * 2;
+      box(dx, dy, 7, 4, p[2]);
+      box(dx + 2, dy - 2, 4, 5, p[3]);
+      box(dx, dy, 5, 2, p[3]);
+      if (i < 3) box(dx + 2, dy - 2, 3, 1, p[4]);
+      box(dx + 4, dy + 5 + tip, 2, 2, p[3]);
+    }
   }
   function oak(x, y) {
     oval(x + 7, y, 27, 8, p[0], 0.65);
@@ -301,7 +312,13 @@ export function paintCourt(ctx, id, rect) {
     for (let x = 0; x < 500; x += 24) crag(x, 27 + roll(14), 14 + roll(4), 18 + roll(5));
     for (let x = 0; x < 500; x += 23) crag(x, 279 + roll(6), 15, 24 + roll(12));
     if (id === 'forest') {
-      for (let x = 0; x < 520; x += 43) oak(x, 39 + roll(24));
+      for (let x = 0; x < 520; x += 42) oak(x, 37 + roll(27));
+      for (let x = 0; x < 505; x += 28) bough(x, roll(19), 17);
+      for (const [x, y] of [[68, 97], [66, 227], [395, 91], [410, 233]]) {
+        bough(x, y, 14);
+        bough(x - 14, y + 6, 12);
+        tuft(x + 12, y + 12);
+      }
       for (const x of [10, 468]) for (let y = 65; y < 270; y += 38) oak(x + roll(29) - 14, y + roll(14));
       for (const x of [25, 72, 105, 391, 428, 467]) oak(x, 284 + roll(13));
     } else {
