@@ -208,8 +208,12 @@ export function createCombat(state, quest) {
     for (let index = 0; index < 3 + difficulty; index += 1) spawnEnemy(state, combat, randomEnemyKind(state));
   } else if (type === 'boss') {
     spawnEnemy(state, combat, 'boss', { x: WORLD.WIDTH / 2, y: 65 });
-    spawnEnemy(state, combat, 'grunt');
-    spawnEnemy(state, combat, 'shooter');
+    const openingGrunt = spawnEnemy(state, combat, 'grunt');
+    openingGrunt.x = 232;
+    openingGrunt.y = 110;
+    const openingShooter = spawnEnemy(state, combat, 'shooter');
+    openingShooter.x = 263;
+    openingShooter.y = 100;
     combat.spawnTimer = 3;
   } else {
     const initial = Math.min(questTarget(quest, type), 3 + difficulty);

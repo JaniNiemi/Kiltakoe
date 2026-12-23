@@ -105,6 +105,23 @@ function findEnemy(kind) {
   throw new Error(`No deterministic spawn found for ${kind}.`);
 }
 
+test('boss opening escorts form a separated front screen', () => {
+  const { combat } = findEnemy('boss');
+  const [boss, grunt, shooter] = combat.enemies;
+
+  assert.equal(boss.kind, 'boss');
+  assert.deepEqual([boss.x, boss.y], [240, 65]);
+  assert.equal(grunt.kind, 'grunt');
+  assert.deepEqual([grunt.x, grunt.y], [232, 110]);
+  assert.equal(shooter.kind, 'shooter');
+  assert.deepEqual([shooter.x, shooter.y], [263, 100]);
+  assert.ok(Math.hypot(grunt.x - shooter.x, grunt.y - shooter.y) > grunt.r + shooter.r);
+  for (const escort of [grunt, shooter]) {
+    assert.ok(Math.hypot(escort.x - boss.x, escort.y - boss.y) > escort.r + boss.r);
+    assert.ok(Math.hypot(escort.x - 240, escort.y - 170) > escort.r + 11);
+  }
+});
+
 function prepareEnemyAttack(kind, distance) {
   const { state, combat, enemy } = findEnemy(kind);
   const leader = combat.party[0];
