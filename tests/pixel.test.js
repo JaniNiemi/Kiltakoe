@@ -8,7 +8,7 @@ import {
   TILE_MATRICES,
   MATRIX_ROLE_KEYS,
 } from '../src/render/scene-data.js';
-import { CLASS_DEFS, PALETTE, WORLD } from '../src/game/config.js';
+import { BRUTE_CHARGE, CLASS_DEFS, PALETTE, WORLD } from '../src/game/config.js';
 
 const CANONICAL_IDS = [
   'sewer',
@@ -414,4 +414,210 @@ test('Rally Ward badge only appears on a protected living hero', () => {
   assert.ok(badge(3, false));
   assert.ok(!badge(0, false));
   assert.ok(!badge(3, true));
+});
+
+function parseHexColor(color) {
+  const hex = String(color || '#000000').replace('#', '');
+  if (hex.length !== 6) return [0, 0, 0];
+  return [
+    parseInt(hex.slice(0, 2), 16) || 0,
+    parseInt(hex.slice(2, 4), 16) || 0,
+    parseInt(hex.slice(4, 6), 16) || 0,
+  ];
+}
+
+function createPixelBufferCanvas(width, height, counters = null) {
+  let w = width;
+  let h = height;
+  let data = new Uint8ClampedArray(w * h * 4);
+  const ctx = {
+    globalAlpha: 1,
+    fillStyle: '#000000',
+    imageSmoothingEnabled: true,
+    _tx: 0,
+    _ty: 0,
+    translate(dx, dy) {
+      ctx._tx += dx;
+      ctx._ty += dy;
+    },
+    clearRect(x, y, rw, rh) {
+      const x0 = Math.max(0, Math.floor(x + ctx._tx));
+      const y0 = Math.max(0, Math.floor(y + ctx._ty));
+      const x1 = Math.min(w, Math.floor(x + ctx._tx + rw));
+      const y1 = Math.min(h, Math.floor(y + ctx._ty + rh));
+      for (let py = y0; py < y1; py += 1) {
+        for (let px = x0; px < x1; px += 1) {
+          const i = (py * w + px) * 4;
+          data[i] = 0; data[i + 1] = 0; data[i + 2] = 0; data[i + 3] = 0;
+        }
+      }
+    },
+    fillRect(x, y, rw, rh) {
+      if (counters) counters.fillRects += 1;
+      const [sr, sg, sb] = parseHexColor(ctx.fillStyle);
+      const sa = Math.max(0, Math.min(1, ctx.globalAlpha));
+      if (sa <= 0) return;
+      const x0 = Math.max(0, Math.floor(x + ctx._tx));
+      const y0 = Math.max(0, Math.floor(y + ctx._ty));
+      const x1 = Math.min(w, Math.floor(x + ctx._tx + rw));
+      const y1 = Math.min(h, Math.floor(y + ctx._ty + rh));
+      for (let py = y0; py < y1; py += 1) {
+        for (let px = x0; px < x1; px += 1) {
+          const i = (py * w + px) * 4;
+          const da = data[i + 3] / 255;
+          const outA = sa + da * (1 - sa);
+          if (outA <= 0) continue;
+          data[i] = Math.round((sr * sa + data[i] * da * (1 - sa)) / outA);
+          data[i + 1] = Math.round((sg * sa + data[i + 1] * da * (1 - sa)) / outA);
+          data[i + 2] = Math.round((sb * sa + data[i + 2] * da * (1 - sa)) / outA);
+          data[i + 3] = Math.round(outA * 255);
+        }
+      }
+    },
+    drawImage(srcCanvas, dx, dy) {
+      if (counters) counters.drawImages += 1;
+      const src = srcCanvas._buffer;
+      const sw = srcCanvas.width;
+      const sh = srcCanvas.height;
+      const ga = Math.max(0, Math.min(1, ctx.globalAlpha));
+      if (ga <= 0 || !src) return;
+      const ox = Math.floor(dx + ctx._tx);
+      const oy = Math.floor(dy + ctx._ty);
+      for (let sy = 0; sy < sh; sy += 1) {
+        const py = oy + sy;
+        if (py < 0 || py >= h) continue;
+        for (let sx = 0; sx < sw; sx += 1) {
+          const px = ox + sx;
+          if (px < 0 || px >= w) continue;
+          const si = (sy * sw + sx) * 4;
+          const sa = (src[si + 3] / 255) * ga;
+          if (sa <= 0) continue;
+          const di = (py * w + px) * 4;
+          const da = data[di + 3] / 255;
+          const outA = sa + da * (1 - sa);
+          data[di] = Math.round((src[si] * sa + data[di] * da * (1 - sa)) / outA);
+          data[di + 1] = Math.round((src[si + 1] * sa + data[di + 1] * da * (1 - sa)) / outA);
+          data[di + 2] = Math.round((src[si + 2] * sa + data[di + 2] * da * (1 - sa)) / outA);
+          data[di + 3] = Math.round(outA * 255);
+        }
+      }
+    },
+  };
+  return {
+    get width() { return w; },
+    set width(next) { w = next; data = new Uint8ClampedArray(Math.max(0, w * h * 4)); },
+    get height() { return h; },
+    set height(next) { h = next; data = new Uint8ClampedArray(Math.max(0, w * h * 4)); },
+    get _buffer() { return data; },
+    style: {},
+    getContext(kind) {
+      assert.equal(kind, '2d');
+      return ctx;
+    },
+  };
+}
+
+test('offscreen caches reuse arenas, sprites, and rings, stay bounded, and clear on destroy', () => {
+  const counters = { fillRects: 0, drawImages: 0 };
+  const mainCanvas = createPixelBufferCanvas(WORLD.WIDTH, WORLD.HEIGHT, counters);
+  const created = [];
+  const renderer = createPixelRenderer(mainCanvas, {
+    createCanvas(w, h) {
+      const off = createPixelBufferCanvas(w, h, counters);
+      created.push(off);
+      return off;
+    },
+  });
+  const combat = makeCombat('dragon-den', {
+    party: [
+      makeActor('leader', { x: 200, y: 150, range: 38 }),
+      makeActor('vanguard', { x: 240, y: 150, attackTimer: 0.9, attackInterval: 0.95 }),
+    ],
+    enemies: [{ kind: 'boss', variant: 'dragon', x: 240, y: 70, r: 25, hp: 500, maxHp: 500, flash: 0 }],
+    projectiles: [makeProjectile('rogue_attack'), makeProjectile('hostile_shot', { hostile: true, x: 160, y: 120 })],
+    relics: [{ x: 350, y: 180 }],
+  });
+
+  renderer.render(combat, 1);
+  const firstFillRects = counters.fillRects;
+  const firstStats = renderer.getCacheStats();
+  assert.equal(firstStats.enabled, true);
+  assert.equal(firstStats.arenaMisses, 1);
+  assert.equal(firstStats.arenas, 1);
+  assert.ok(firstStats.sprites > 0);
+  assert.equal(firstStats.rings, 1);
+
+  counters.fillRects = 0;
+  counters.drawImages = 0;
+  renderer.render(combat, 1.1);
+  const secondStats = renderer.getCacheStats();
+  assert.equal(secondStats.arenaHits, 1);
+  assert.ok(secondStats.spriteHits > 0);
+  assert.equal(secondStats.ringHits, 1);
+  assert.ok(counters.fillRects < firstFillRects * 0.5, `expected major fillRect drop (${counters.fillRects} vs ${firstFillRects})`);
+  assert.ok(counters.drawImages >= 3);
+
+  // Changing scenes invalidates miss counts and keeps arena cache bounded to 4.
+  for (const id of ['sewer', 'cave', 'forest', 'graveyard', 'hallway']) {
+    renderer.render(makeCombat(id), 0);
+  }
+  const boundedStats = renderer.getCacheStats();
+  assert.equal(boundedStats.arenas, 4, 'arena cache must evict beyond 4 scenes');
+  assert.ok(created.some((off) => off.width === 0 && off.height === 0), 'evicted canvases must be released');
+
+  renderer.destroy();
+  const cleared = renderer.getCacheStats();
+  assert.equal(cleared.arenas, 0);
+  assert.equal(cleared.sprites, 0);
+  assert.equal(cleared.rings, 0);
+});
+
+test('cached rendering matches uncached pixel output for arena, ring, sprites, projectiles, and relic', () => {
+  const combat = makeCombat('forest', {
+    party: [
+      makeActor('leader', { x: 200, y: 150, range: 38 }),
+      makeActor('vanguard', { x: 235, y: 145, attackTimer: 0.9, attackInterval: 0.95 }),
+      makeActor('rogue', { x: 255, y: 160, faceX: -1, attackTimer: 0.6, attackInterval: 0.65 }),
+    ],
+    enemies: [
+      { kind: 'grunt', variant: 'dragon', x: 290, y: 140, r: 9, hp: 30, maxHp: 34, flash: 0 },
+      { kind: 'boss', variant: 'dragon', x: 240, y: 70, r: 25, hp: 400, maxHp: 520, flash: 0 },
+    ],
+    projectiles: [
+      makeProjectile('rogue_attack', { x: 270, y: 150, vx: 100, vy: 0 }),
+      makeProjectile('hostile_shot', { hostile: true, x: 180, y: 110, vx: 80, vy: 0, color: PALETTE.danger }),
+    ],
+    relics: [{ x: 360, y: 185 }],
+  });
+
+  const cachedCanvas = createPixelBufferCanvas(WORLD.WIDTH, WORLD.HEIGHT);
+  const cachedRenderer = createPixelRenderer(cachedCanvas, {
+    createCanvas: (w, h) => createPixelBufferCanvas(w, h),
+  });
+  cachedRenderer.render(combat, 0.5);
+
+  const uncachedCanvas = createPixelBufferCanvas(WORLD.WIDTH, WORLD.HEIGHT);
+  const uncachedRenderer = createPixelRenderer(uncachedCanvas, {
+    createCanvas: () => null,
+  });
+  assert.equal(uncachedRenderer.getCacheStats().enabled, false);
+  uncachedRenderer.render(combat, 0.5);
+
+  // Offscreen 8-bit alpha buffers quantize translucent ring alphas (0.18 / 0.28)
+  // to integer bytes, so allow at most +/-1 per channel while verifying exact geometry.
+  let maxDelta = 0;
+  let diffPixels = 0;
+  for (let i = 0; i < cachedCanvas._buffer.length; i += 4) {
+    let changed = false;
+    for (let c = 0; c < 4; c += 1) {
+      const delta = Math.abs(cachedCanvas._buffer[i + c] - uncachedCanvas._buffer[i + c]);
+      if (delta > 0) changed = true;
+      if (delta > maxDelta) maxDelta = delta;
+    }
+    if (changed) diffPixels += 1;
+  }
+  assert.ok(maxDelta <= 1, `expected max channel delta <= 1, got ${maxDelta}`);
+  assert.ok(diffPixels < 200, `expected only quantized translucent ring diffs, got ${diffPixels} pixels`);
+  cachedRenderer.destroy();
+  uncachedRenderer.destroy();
 });

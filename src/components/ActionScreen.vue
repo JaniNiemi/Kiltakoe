@@ -165,6 +165,82 @@ function fitCanvas() {
   canvas.value.style.height = `${Math.max(1, Math.floor(270 * scale))}px`;
 }
 
+function renderNow(shake = 0) {
+  if (disposed || !renderer || !props.state.combat) return;
+  renderer.render(props.state.combat, seconds, shake, reducedMotion.matches);
+}
+
+function stopLoop() {
+  if (animationFrame) {
+    cancelAnimationFrame(animationFrame);
+    animationFrame = 0;
+  }
+  previousTime = 0;
+}
+
+const frame = (time) => {
+  if (disposed || paused.value || props.state.phase !== 'action') {
+    animationFrame = 0;
+    previousTime = 0;
+    return;
+  }
+  const dt = previousTime ? Math.min(0.05, Math.max(0, (time - previousTime) / 1000)) : 0;
+  previousTime = time;
+  if (dt > 0) {
+    // Only freeze the new impact, even on high refresh rate displays.
+    if (reducedMotion.matches || time - lastImpact >= 40) {
+      tick(props.state, dt, keys);
+      seconds += dt;
+      const heavy = props.state.combat?.effects.findLast(effect => effect.heavy);
+      if (heavy && heavy !== lastHeavyEffect) {
+        lastHeavyEffect = heavy;
+        if (!reducedMotion.matches && time - lastImpact > 650) lastImpact = time;
+      }
+    }
+  }
+  const age = time - lastImpact;
+  const shake = reducedMotion.matches || age >= 85 ? 0 : age < 40 ? 1 : -1;
+  renderNow(shake);
+  if (!disposed && !paused.value && props.state.phase === 'action') {
+    animationFrame = requestAnimationFrame(frame);
+  } else {
+    animationFrame = 0;
+    previousTime = 0;
+  }
+};
+
+function startLoop() {
+  if (disposed || paused.value || props.state.phase !== 'action' || animationFrame) return;
+  previousTime = 0;
+  animationFrame = requestAnimationFrame(frame);
+}
+
+function onReducedMotionChange() {
+  if (paused.value) renderNow(0);
+}
+
+watch(paused, (isPaused) => {
+  if (isPaused) {
+    stopLoop();
+    renderNow(0);
+  } else {
+    startLoop();
+  }
+});
+
+watch(
+  [() => props.state.revision, () => props.state.combat, () => props.state.combat?.sceneId, () => props.state.phase],
+  () => {
+    if (props.state.phase !== 'action') {
+      stopLoop();
+    } else if (paused.value) {
+      renderNow(0);
+    } else if (!animationFrame) {
+      startLoop();
+    }
+  },
+);
+
 onMounted(() => {
   renderer = createPixelRenderer(canvas.value);
   resizeObserver = new ResizeObserver(fitCanvas);
@@ -174,40 +250,19 @@ onMounted(() => {
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onBlur);
-  renderer.render(props.state.combat, seconds);
-
-  const frame = (time) => {
-    if (disposed) return;
-    const dt = previousTime ? Math.min(0.05, Math.max(0, (time - previousTime) / 1000)) : 0;
-    previousTime = time;
-    if (!paused.value && dt > 0 && props.state.phase === 'action') {
-      // Only freeze the new impact, even on high refresh rate displays.
-      if (reducedMotion.matches || time - lastImpact >= 40) {
-        tick(props.state, dt, keys);
-        seconds += dt;
-        const heavy = props.state.combat?.effects.findLast(effect => effect.heavy);
-        if (heavy && heavy !== lastHeavyEffect) {
-          lastHeavyEffect = heavy;
-          if (!reducedMotion.matches && time - lastImpact > 650) lastImpact = time;
-        }
-      }
-    }
-    const age = time - lastImpact;
-    const shake = paused.value || reducedMotion.matches || age >= 85 ? 0 : age < 40 ? 1 : -1;
-    if (props.state.combat) renderer.render(props.state.combat, seconds, shake, reducedMotion.matches);
-    animationFrame = requestAnimationFrame(frame);
-  };
-
-  animationFrame = requestAnimationFrame(frame);
+  reducedMotion.addEventListener('change', onReducedMotionChange);
+  renderNow(0);
+  startLoop();
 });
 
 onBeforeUnmount(() => {
   disposed = true;
-  cancelAnimationFrame(animationFrame);
+  stopLoop();
   window.removeEventListener('keydown', onKeyDown);
   window.removeEventListener('keyup', onKeyUp);
   window.removeEventListener('blur', onBlur);
   window.removeEventListener('resize', fitCanvas);
+  reducedMotion.removeEventListener('change', onReducedMotionChange);
   if (resizeObserver) resizeObserver.disconnect();
   resizeObserver = null;
   clearKeys();

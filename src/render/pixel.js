@@ -21,12 +21,85 @@ function clamp(value, minimum, maximum) {
   return Math.max(minimum, Math.min(maximum, value));
 }
 
+function releaseCanvas(value) {
+  const target = value && value.canvas ? value.canvas : value;
+  if (!target || typeof target !== 'object') return;
+  if (typeof target.width === 'number') target.width = 0;
+  if (typeof target.height === 'number') target.height = 0;
+}
+
+function createCache(maxEntries, onEvict = null) {
+  const limit = Math.max(1, Math.floor(maxEntries));
+  const map = new Map();
+  return {
+    get(key) {
+      if (!map.has(key)) return undefined;
+      const value = map.get(key);
+      map.delete(key);
+      map.set(key, value);
+      return value;
+    },
+    set(key, value) {
+      if (map.has(key)) {
+        const previous = map.get(key);
+        map.delete(key);
+        if (onEvict && previous !== value) onEvict(previous);
+      }
+      map.set(key, value);
+      while (map.size > limit) {
+        const oldestKey = map.keys().next().value;
+        const oldestValue = map.get(oldestKey);
+        map.delete(oldestKey);
+        if (onEvict) onEvict(oldestValue);
+      }
+      return value;
+    },
+    clear() {
+      if (onEvict) {
+        for (const value of map.values()) onEvict(value);
+      }
+      map.clear();
+    },
+    get size() {
+      return map.size;
+    },
+  };
+}
+
+function createOffscreenCanvas(width, height, customFactory) {
+  let canvas = null;
+  if (typeof customFactory === 'function') {
+    canvas = customFactory(width, height);
+  } else if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+    canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+  } else if (typeof OffscreenCanvas === 'function') {
+    canvas = new OffscreenCanvas(width, height);
+  }
+  if (!canvas || typeof canvas.getContext !== 'function') return null;
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.imageSmoothingEnabled = false;
+  return { canvas, ctx };
+}
+
+const SHADE_COLOR_CACHE = createCache(256);
+const PALETTE_IDS = new WeakMap();
+let nextSpriteId = 1;
+
 function shadeColor(color, factor) {
+  const key = `${color}|${factor}`;
+  const cached = SHADE_COLOR_CACHE.get(key);
+  if (cached !== undefined) return cached;
   const value = String(color || PALETTE.panel).replace('#', '');
   if (value.length !== 6) return color;
   const channels = [0, 2, 4].map((offset) => parseInt(value.slice(offset, offset + 2), 16));
   if (channels.some((channel) => !Number.isFinite(channel))) return color;
-  return `#${channels.map((channel) => Math.round(clamp(channel * factor, 0, 255)).toString(16).padStart(2, '0')).join('')}`;
+  const shaded = `#${channels.map((channel) => Math.round(clamp(channel * factor, 0, 255)).toString(16).padStart(2, '0')).join('')}`;
+  return SHADE_COLOR_CACHE.set(key, shaded);
 }
 
 function rect(ctx, x, y, width, height, color, alpha = 1) {
@@ -63,7 +136,85 @@ function compile(rows) {
       if (key !== '.' && key !== ' ') pixels.push({ x, y, key });
     }
   });
-  return { width, height: rows.length, pixels, runs };
+  return { id: nextSpriteId++, width, height: rows.length, pixels, runs };
+}
+
+function blitCached(ctx, cacheState, sprite, palette, x, y, options = {}) {
+  const scale = Math.max(1, Math.round(numberOr(options.scale, 1)));
+  const alpha = clamp(numberOr(options.alpha, 1), 0, 1);
+  if (alpha <= 0) return;
+  const lean = Math.abs(numberOr(options.lean, 0));
+  const override = options.override || null;
+  const paletteKey = override ? `ovr:${override}` : PALETTE_IDS.get(palette);
+  if (!cacheState || !cacheState.enabled || lean > 0 || !paletteKey || !sprite.id) {
+    blit(ctx, sprite, palette, x, y, options);
+    return;
+  }
+  const flipX = !!options.flipX;
+  const flipY = !!options.flipY;
+  const key = `b|${sprite.id}|${paletteKey}|${scale}|${flipX ? 1 : 0}|${flipY ? 1 : 0}`;
+  let cached = cacheState.sprites.get(key);
+  if (cached) {
+    cacheState.stats.spriteHits += 1;
+  } else {
+    cacheState.stats.spriteMisses += 1;
+    const width = Math.max(1, sprite.width * scale);
+    const height = Math.max(1, sprite.height * scale);
+    const offscreen = createOffscreenCanvas(width, height, cacheState.createCanvas);
+    if (!offscreen) {
+      blit(ctx, sprite, palette, x, y, options);
+      return;
+    }
+    blit(offscreen.ctx, sprite, palette, 0, 0, {
+      scale, flipX, flipY, alpha: 1, override,
+    });
+    cached = offscreen.canvas;
+    cacheState.sprites.set(key, cached);
+  }
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(cached, Math.round(x), Math.round(y));
+  ctx.globalAlpha = 1;
+}
+
+function blitCenteredCached(ctx, cacheState, sprite, palette, x, y, options = {}) {
+  const scale = Math.max(1, Math.round(numberOr(options.scale, 1)));
+  const alpha = clamp(numberOr(options.alpha, 1), 0, 1);
+  if (alpha <= 0) return;
+  const override = options.override || null;
+  const paletteKey = override ? `ovr:${override}` : PALETTE_IDS.get(palette);
+  if (!cacheState || !cacheState.enabled || !paletteKey || !sprite.id) {
+    blitCentered(ctx, sprite, palette, x, y, options);
+    return;
+  }
+  const flipX = !!options.flipX;
+  const rotation = ((Math.round(numberOr(options.rotation, 0)) % 4) + 4) % 4;
+  const outset = Math.max(0, Math.round(numberOr(options.outset, 0)));
+  const key = `c|${sprite.id}|${paletteKey}|${scale}|${flipX ? 1 : 0}|${rotation}|${outset}`;
+  let entry = cacheState.sprites.get(key);
+  if (entry) {
+    cacheState.stats.spriteHits += 1;
+  } else {
+    cacheState.stats.spriteMisses += 1;
+    const rotW = rotation % 2 ? sprite.height : sprite.width;
+    const rotH = rotation % 2 ? sprite.width : sprite.height;
+    const width = Math.max(1, rotW * scale + 2 * outset);
+    const height = Math.max(1, rotH * scale + 2 * outset);
+    const originX = -((rotW - 1) / 2) * scale - outset;
+    const originY = -((rotH - 1) / 2) * scale - outset;
+    const offscreen = createOffscreenCanvas(width, height, cacheState.createCanvas);
+    if (!offscreen) {
+      blitCentered(ctx, sprite, palette, x, y, options);
+      return;
+    }
+    blitCentered(offscreen.ctx, sprite, palette, -originX, -originY, {
+      scale, flipX, rotation, alpha: 1, outset, override,
+    });
+    entry = { canvas: offscreen.canvas, originX, originY };
+    cacheState.sprites.set(key, entry);
+  }
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(entry.canvas, Math.round(x + entry.originX), Math.round(y + entry.originY));
+  ctx.globalAlpha = 1;
 }
 
 function blit(ctx, sprite, palette, x, y, options = {}) {
@@ -157,14 +308,17 @@ const BASE_PALETTE = {
   a: '#fff0b3',
 };
 
+PALETTE_IDS.set(BASE_PALETTE, 'base');
 const CLASS_PALETTES = {};
 for (const [classId, definition] of Object.entries(CLASS_DEFS)) {
-  CLASS_PALETTES[classId] = {
+  const classPalette = {
     ...BASE_PALETTE,
     c: definition.color,
     C: shadeColor(definition.color, 0.55),
     a: definition.accent,
   };
+  PALETTE_IDS.set(classPalette, `class:${classId}`);
+  CLASS_PALETTES[classId] = classPalette;
 }
 
 // Hard light breaks on metal, cloth and bone keep silhouettes clear at 1x.
@@ -968,9 +1122,7 @@ function drawLandmarks(ctx, scene, sceneId) {
   }
 }
 
-function drawScene(ctx, combat, seconds) {
-  const sceneId = sceneIdFor(combat);
-  const scene = SCENE_ART[sceneId] || SCENE_ART.hallway;
+function drawStaticScene(ctx, scene, sceneId) {
   const seed = sceneSeed(sceneId);
   rect(ctx, 0, 0, WIDTH, HEIGHT, scene.palette.floor);
   const columns = Math.ceil(WIDTH / TILE);
@@ -995,7 +1147,9 @@ function drawScene(ctx, combat, seconds) {
     rect(ctx, WIDTH - inset, 0, inset, HEIGHT, shade, 0.13);
   }
   drawLandmarks(ctx, scene, sceneId);
-  drawAmbient(ctx, scene, sceneId, seconds);
+}
+
+function drawSceneBorder(ctx, scene) {
   rect(ctx, 0, 0, WIDTH, 3, PALETTE.ink, 0.62);
   rect(ctx, 0, HEIGHT - 3, WIDTH, 3, PALETTE.ink, 0.62);
   rect(ctx, 0, 0, 3, HEIGHT, PALETTE.ink, 0.62);
@@ -1006,10 +1160,45 @@ function drawScene(ctx, combat, seconds) {
   }
 }
 
+function drawScene(ctx, combat, seconds, cacheState = null) {
+  const sceneId = sceneIdFor(combat);
+  const scene = SCENE_ART[sceneId] || SCENE_ART.hallway;
+  if (cacheState && cacheState.enabled) {
+    let cachedScene = cacheState.arenas.get(sceneId);
+    if (cachedScene) {
+      cacheState.stats.arenaHits += 1;
+    } else {
+      cacheState.stats.arenaMisses += 1;
+      const offscreen = createOffscreenCanvas(WIDTH, HEIGHT, cacheState.createCanvas);
+      if (offscreen) {
+        drawStaticScene(offscreen.ctx, scene, sceneId);
+        cachedScene = offscreen.canvas;
+        cacheState.arenas.set(sceneId, cachedScene);
+      }
+    }
+    if (cachedScene) {
+      ctx.globalAlpha = 1;
+      ctx.drawImage(cachedScene, 0, 0);
+      drawAmbient(ctx, scene, sceneId, seconds);
+      drawSceneBorder(ctx, scene);
+      return;
+    }
+  }
+  drawStaticScene(ctx, scene, sceneId);
+  drawAmbient(ctx, scene, sceneId, seconds);
+  drawSceneBorder(ctx, scene);
+}
+
+const ENEMY_PALETTE_CACHE = createCache(16);
+
 function enemyPalette(combat, actor) {
-  const story = STORY_DEFS[storyKeyFor(combat, actor)];
+  const storyId = storyKeyFor(combat, actor);
+  const key = storyId || 'default';
+  const cached = ENEMY_PALETTE_CACHE.get(key);
+  if (cached) return cached;
+  const story = STORY_DEFS[storyId];
   const color = story ? story.color : PALETTE.ember;
-  return {
+  const palette = {
     ...BASE_PALETTE,
     c: shadeColor(color, 0.72),
     C: shadeColor(color, 0.42),
@@ -1019,6 +1208,8 @@ function enemyPalette(combat, actor) {
     n: story && story.id === 'necromancer' ? story.color : BASE_PALETTE.n,
     N: story && story.id === 'necromancer' ? shadeColor(story.color, 1.35) : BASE_PALETTE.N,
   };
+  PALETTE_IDS.set(palette, `enemy:${key}`);
+  return ENEMY_PALETTE_CACHE.set(key, palette);
 }
 
 function pixelDisc(ctx, x, y, radius, color, alpha = 1) {
@@ -1062,7 +1253,7 @@ function pixelRing(ctx, x, y, radius, color, alpha = 1, thickness = 1, options =
   ctx.globalAlpha = 1;
 }
 
-function drawLeaderRangeRing(ctx, combat) {
+function drawLeaderRangeRing(ctx, combat, cacheState = null) {
   const party = combat && Array.isArray(combat.party) ? combat.party : [];
   const leader = party[0];
   if (!leader || leader.classId !== 'leader' || leader.down || leader.downed) return;
@@ -1073,6 +1264,28 @@ function drawLeaderRangeRing(ctx, combat) {
   if (!Number.isFinite(range) || range <= 0 || !Number.isFinite(x) || !Number.isFinite(y)) return;
   const radius = Math.max(1, Math.round(range));
   const dash = { dash: [2, 3], phase: 0 };
+  if (cacheState && cacheState.enabled) {
+    let entry = cacheState.rings.get(radius);
+    if (entry) {
+      cacheState.stats.ringHits += 1;
+    } else {
+      cacheState.stats.ringMisses += 1;
+      const pad = radius + 2;
+      const size = pad * 2 + 1;
+      const offscreen = createOffscreenCanvas(size, size, cacheState.createCanvas);
+      if (offscreen) {
+        pixelRing(offscreen.ctx, pad, pad, radius + 1, PALETTE.ink, 0.18, 1, dash);
+        pixelRing(offscreen.ctx, pad, pad, radius, CLASS_DEFS.leader.color || PALETTE.gold, 0.28, 1, dash);
+        entry = { canvas: offscreen.canvas, pad };
+        cacheState.rings.set(radius, entry);
+      }
+    }
+    if (entry) {
+      ctx.globalAlpha = 1;
+      ctx.drawImage(entry.canvas, Math.round(x) - entry.pad, Math.round(y) - entry.pad);
+      return;
+    }
+  }
   pixelRing(ctx, x, y, radius + 1, PALETTE.ink, 0.18, 1, dash);
   pixelRing(ctx, x, y, radius, CLASS_DEFS.leader.color || PALETTE.gold, 0.28, 1, dash);
 }
@@ -1141,7 +1354,7 @@ function drawZones(ctx, combat, seconds) {
   }
 }
 
-function drawRelics(ctx, combat, seconds) {
+function drawRelics(ctx, combat, seconds, cacheState = null) {
   const relics = combat && Array.isArray(combat.relics) ? combat.relics : [];
   for (let index = 0; index < relics.length; index += 1) {
     const relic = relics[index];
@@ -1151,7 +1364,7 @@ function drawRelics(ctx, combat, seconds) {
     const bob = Math.round(Math.sin(seconds * 3 + index * 1.7) * 2);
     const pulse = 0.5 + 0.5 * Math.sin(seconds * 4 + index);
     pixelDisc(ctx, x, y + 3, 13, PALETTE.gold, 0.05 + pulse * 0.05);
-    blitCentered(ctx, RELIC_SPRITE, BASE_PALETTE, x, y - 3 + bob, { scale: 1 });
+    blitCenteredCached(ctx, cacheState, RELIC_SPRITE, BASE_PALETTE, x, y - 3 + bob, { scale: 1 });
     const sparkle = Math.sin(seconds * 6 + index) > 0 ? 2 : 1;
     rect(ctx, x - 10, y - 10 + bob, sparkle, 1, PALETTE.text, 0.8);
     rect(ctx, x - 10 + Math.floor(sparkle / 2), y - 11 + bob, 1, sparkle + 2, PALETTE.text, 0.8);
@@ -1242,7 +1455,7 @@ function drawHpBar(ctx, actor, visual, isParty) {
   rect(ctx, x, y, width * ratio, 1, shadeColor(color, 1.35), 0.8);
 }
 
-function drawActor(ctx, actor, combat, isParty, index, seconds) {
+function drawActor(ctx, actor, combat, isParty, index, seconds, cacheState = null) {
   if (!actor || !Number.isFinite(Number(actor.x)) || !Number.isFinite(Number(actor.y))) return;
   const visual = actorVisual(actor, combat, isParty, index, seconds);
   drawShadow(ctx, actor, visual);
@@ -1251,20 +1464,20 @@ function drawActor(ctx, actor, combat, isParty, index, seconds) {
     const downScale = visual.bossKind ? 2 : visual.scale;
     const downLeft = Number(actor.x) - DOWN_SPRITE.width * downScale / 2;
     const downTop = visual.foot - DOWN_SPRITE.height * downScale;
-    blit(ctx, DOWN_SPRITE, visual.palette, downLeft, downTop, { scale: downScale, flipX: visual.flipX, alpha: 0.62 });
+    blitCached(ctx, cacheState, DOWN_SPRITE, visual.palette, downLeft, downTop, { scale: downScale, flipX: visual.flipX, alpha: 0.62 });
   } else {
     const { scale, flipX, palette, left, top } = visual;
     const lean = isParty ? (flipX ? 2 : -2) * clamp(flash / PARTY_HIT_SECONDS, 0, 1) : 0;
     const spearX = flipX ? -4 : 4;
     function drawLayers(override, alpha) {
       const options = { scale, flipX, lean, alpha, override };
-      blit(ctx, visual.sprite, palette, left, top, options);
-      if (visual.gear) blit(ctx, visual.gear, palette, left, top, options);
+      blitCached(ctx, cacheState, visual.sprite, palette, left, top, options);
+      if (visual.gear) blitCached(ctx, cacheState, visual.gear, palette, left, top, options);
       if (visual.weapon) {
         options.flipY = visual.weaponFlipY;
-        blit(ctx, visual.weapon, palette, left + spearX, top + 2, options);
+        blitCached(ctx, cacheState, visual.weapon, palette, left + spearX, top + 2, options);
         if (visual.weaponOverlay) {
-          blit(ctx, visual.weaponOverlay, palette, left + spearX + visual.weaponOffsetX,
+          blitCached(ctx, cacheState, visual.weaponOverlay, palette, left + spearX + visual.weaponOffsetX,
             top + 2 + visual.weaponOffsetY, { ...options, alpha: alpha * 0.84 });
         }
       }
@@ -1286,19 +1499,25 @@ function drawActor(ctx, actor, combat, isParty, index, seconds) {
   drawHpBar(ctx, actor, visual, isParty);
 }
 
-function drawActors(ctx, combat, seconds) {
+function drawActors(ctx, combat, seconds, cacheState = null) {
   const actors = [];
   const party = combat && Array.isArray(combat.party) ? combat.party : [];
   const enemies = combat && Array.isArray(combat.enemies) ? combat.enemies : [];
   party.forEach((actor, index) => actors.push({ actor, isParty: true, index, order: actors.length }));
   enemies.forEach((actor, index) => actors.push({ actor, isParty: false, index: index + party.length, order: actors.length }));
   actors.sort((a, b) => numberOr(a.actor && a.actor.y, 0) - numberOr(b.actor && b.actor.y, 0) || a.order - b.order);
-  for (const entry of actors) drawActor(ctx, entry.actor, combat, entry.isParty, entry.index, seconds);
+  for (const entry of actors) drawActor(ctx, entry.actor, combat, entry.isParty, entry.index, seconds, cacheState);
 }
+
+const PROJECTILE_PALETTE_CACHE = createCache(64);
 
 function projectilePalette(projectile, hostile) {
   const color = projectile.color || (hostile ? PALETTE.danger : PALETTE.magic);
-  return {
+  const heal = projectile.kind === 'heal';
+  const key = `${color}|${hostile ? 1 : 0}|${heal ? 1 : 0}`;
+  const cached = PROJECTILE_PALETTE_CACHE.get(key);
+  if (cached) return cached;
+  const palette = {
     ...BASE_PALETTE,
     a: color,
     b: hostile ? color : BASE_PALETTE.b,
@@ -1310,12 +1529,14 @@ function projectilePalette(projectile, hostile) {
     R: shadeColor(color, 1.3),
     M: shadeColor(color, 1.35),
     m: color,
-    v: projectile.kind === 'heal' ? PALETTE.heal : color,
+    v: heal ? PALETTE.heal : color,
     V: shadeColor(color, 1.35),
   };
+  PALETTE_IDS.set(palette, `proj:${key}`);
+  return PROJECTILE_PALETTE_CACHE.set(key, palette);
 }
 
-function drawProjectiles(ctx, combat) {
+function drawProjectiles(ctx, combat, cacheState = null) {
   const projectiles = combat && Array.isArray(combat.projectiles) ? combat.projectiles : [];
   for (const projectile of projectiles) {
     if (!projectile || !Number.isFinite(Number(projectile.x)) || !Number.isFinite(Number(projectile.y))) continue;
@@ -1350,9 +1571,9 @@ function drawProjectiles(ctx, combat) {
     const rotation = vertical ? (vy >= 0 ? 1 : 3) : (vx < 0 ? 2 : 0);
     const scale = numberOr(projectile.r ?? projectile.radius, 3) >= 7 ? 2 : 1;
     if (hostile) {
-      blitCentered(ctx, sprite, palette, x, y, { scale, rotation, override: PALETTE.ink, outset: 1 });
+      blitCenteredCached(ctx, cacheState, sprite, palette, x, y, { scale, rotation, override: PALETTE.ink, outset: 1 });
     }
-    blitCentered(ctx, sprite, palette, x, y, { scale, rotation, alpha: 0.96 });
+    blitCenteredCached(ctx, cacheState, sprite, palette, x, y, { scale, rotation, alpha: 0.96 });
   }
 }
 
@@ -1460,14 +1681,14 @@ function drawSkill(ctx, effect, p) {
   }
 }
 
-function drawTrails(ctx, combat, seconds) {
+function drawTrails(ctx, combat, seconds, cacheState = null) {
   const leader = combat.party?.[0];
   const dash = combat.effects?.find(e => e.kind === 'dash');
   if (leader && !leader.down && dash) {
     const visual = actorVisual(leader, combat, true, 0, seconds);
     const p = effectProgress(dash);
     for (const f of [0.35, 0.7]) {
-      blit(ctx, visual.sprite, visual.palette, visual.left + (dash.x - leader.x) * f,
+      blitCached(ctx, cacheState, visual.sprite, visual.palette, visual.left + (dash.x - leader.x) * f,
         visual.top + (dash.y - leader.y) * f, {
           scale: visual.scale, flipX: visual.flipX, alpha: (1 - p) * (0.48 - f * 0.36), override: PALETTE.gold,
         });
@@ -1532,7 +1753,7 @@ function drawBossHud(ctx, combat) {
   }
 }
 
-export function createPixelRenderer(canvas) {
+export function createPixelRenderer(canvas, options = {}) {
   if (!canvas || typeof canvas.getContext !== 'function') throw new Error('A canvas element is required.');
   if (canvas.width !== WIDTH) canvas.width = WIDTH;
   if (canvas.height !== HEIGHT) canvas.height = HEIGHT;
@@ -1541,6 +1762,24 @@ export function createPixelRenderer(canvas) {
   if (canvas.style) canvas.style.imageRendering = 'pixelated';
   ctx.imageSmoothingEnabled = false;
   let destroyed = false;
+
+  const customCreateCanvas = options && typeof options.createCanvas === 'function' ? options.createCanvas : null;
+  const cacheEnabled = typeof ctx.drawImage === 'function' && Boolean(createOffscreenCanvas(1, 1, customCreateCanvas));
+  const cacheState = {
+    enabled: cacheEnabled,
+    createCanvas: customCreateCanvas,
+    arenas: createCache(4, releaseCanvas),
+    sprites: createCache(256, releaseCanvas),
+    rings: createCache(16, releaseCanvas),
+    stats: {
+      arenaHits: 0,
+      arenaMisses: 0,
+      spriteHits: 0,
+      spriteMisses: 0,
+      ringHits: 0,
+      ringMisses: 0,
+    },
+  };
 
   function render(combat, seconds, shake = 0, reduced = false) {
     if (destroyed) return;
@@ -1552,28 +1791,41 @@ export function createPixelRenderer(canvas) {
       rect(ctx, 0, 0, WIDTH, HEIGHT, PALETTE.ink);
       ctx.translate(shake, 0);
     }
-    drawScene(ctx, state, time);
-    drawLeaderRangeRing(ctx, state);
-    drawTrails(ctx, state, time);
+    drawScene(ctx, state, time, cacheState);
+    drawLeaderRangeRing(ctx, state, cacheState);
+    drawTrails(ctx, state, time, cacheState);
     drawZones(ctx, state, time);
-    drawRelics(ctx, state, time);
-    drawActors(ctx, state, time);
+    drawRelics(ctx, state, time, cacheState);
+    drawActors(ctx, state, time, cacheState);
     drawEffects(ctx, state);
     drawWarnings(ctx, state);
-    drawProjectiles(ctx, state);
+    drawProjectiles(ctx, state, cacheState);
     if (shake) ctx.translate(-shake, 0);
     drawHealthWarning(ctx, state, time, reduced);
     drawBossHud(ctx, state);
   }
 
+  function getCacheStats() {
+    return {
+      enabled: cacheState.enabled,
+      arenas: cacheState.arenas.size,
+      sprites: cacheState.sprites.size,
+      rings: cacheState.rings.size,
+      ...cacheState.stats,
+    };
+  }
+
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    cacheState.arenas.clear();
+    cacheState.sprites.clear();
+    cacheState.rings.clear();
     ctx.globalAlpha = 1;
     if (typeof ctx.clearRect === 'function') ctx.clearRect(0, 0, WIDTH, HEIGHT);
   }
 
-  return { render, destroy };
+  return { render, destroy, getCacheStats };
 }
 
 // Reuse the combat silhouettes and class palettes in the guild.
