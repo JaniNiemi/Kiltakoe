@@ -78,7 +78,14 @@ export const CLASS_DEFS = Object.freeze({
     base: { hp: 130, damage: 14, speed: 78, range: 38, interval: 0.72, projectile: false, heal: 0 },
     skills: [
       { id: 'ember_slash', name: 'Ember Slash', unlockLevel: 1, cooldown: 5, kind: 'aoe', power: 1.1, radius: 38 },
-      { id: 'rally', name: 'Rally', unlockLevel: 3, cooldown: 12, kind: 'healAll', power: 0.35, threshold: 0.65 },
+      { id: 'life_aura', name: 'Life Aura', unlockLevel: 2, cooldown: 3, kind: 'aura', radius: 32, power: 3,
+        description: 'Every 3s restore up to 3 HP to each living ally within 32 px, including yourself.' },
+      { id: 'rally', name: 'Rally Ward', unlockLevel: 3, cooldown: 14, kind: 'ward', duration: 3, radius: 36, threshold: 0.65,
+        description: 'When anyone within 36 px reaches 65% HP or less, each nearby ally and you block one hit for 3s. Cooldown 14s.' },
+      { id: 'oathguard', name: 'Oathguard', unlockLevel: 4, cooldown: 14, kind: 'guard', power: 0.25, threshold: 0.5,
+        description: 'At half health or less, take 25% less damage for 2.5s. Cooldown 14s.' },
+      { id: 'sunbolt', name: 'Sunbolt', unlockLevel: 5, cooldown: 8, kind: 'projectile', power: 1.6,
+        description: 'Fire a golden bolt at a nearby enemy every 8s.' },
     ],
   },
   vanguard: {
@@ -95,10 +102,10 @@ export const CLASS_DEFS = Object.freeze({
     id: 'mender', name: 'Mender', role: 'healer', color: '#78d69b', accent: '#d8ffe5',
     description: 'A support adventurer who restores wounded companions automatically.',
     baseStats: { might: 1, agility: 3, spirit: 5, intellect: 3 },
-    base: { hp: 95, damage: 5, speed: 68, range: 105, interval: 1.35, projectile: true, heal: 12 },
+    base: { hp: 95, damage: 5, speed: 68, range: 105, interval: 1.6, projectile: true, heal: 7, basicHealFactor: 0.55 },
     skills: [
-      { id: 'mend', name: 'Mend', unlockLevel: 1, cooldown: 3, kind: 'heal', power: 1.2 },
-      { id: 'sanctuary', name: 'Sanctuary', unlockLevel: 3, cooldown: 12, kind: 'healAll', power: 0.5, threshold: 0.55 },
+      { id: 'mend', name: 'Mend', unlockLevel: 1, cooldown: 6, kind: 'heal', power: 0.9 },
+      { id: 'sanctuary', name: 'Sanctuary', unlockLevel: 3, cooldown: 16, kind: 'healAll', power: 0.65, threshold: 0.55 },
     ],
   },
   arcanist: {

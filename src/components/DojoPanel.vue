@@ -51,7 +51,7 @@ function trainingReason(actor) {
           </div>
         </div>
         <div class="dojo-skills">
-          <span v-for="skill in CLASS_DEFS[actor.classId].skills" :key="skill.id" :class="{ unlocked: actor.level >= skill.unlockLevel }">
+          <span v-for="skill in CLASS_DEFS[actor.classId].skills" :key="skill.id" :title="skill.description" :class="{ unlocked: actor.level >= skill.unlockLevel }">
             {{ actor.level >= skill.unlockLevel ? '✓' : 'Lv ' + skill.unlockLevel }} {{ skill.name }}
           </span>
         </div>

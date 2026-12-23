@@ -86,6 +86,7 @@ export function recoverCombatParty(state) {
     member.down = false;
     member.flash = 0;
     member.guard = 0;
+    member.ward = 0;
     member.invulnerability = 0;
     member.attackTimer = 0;
     for (const key of Object.keys(member.skillTimers)) member.skillTimers[key] = 0;
@@ -147,6 +148,7 @@ function createCombatant(state, actor, index) {
     faceY: index === 0 ? 0 : 1,
     mark: 0,
     guard: 0,
+    ward: 0,
     healPower: derived.healPower,
     skillPower: derived.skillPower,
     armor: derived.armor,
@@ -479,7 +481,12 @@ function hurtCombatant(state, combat, target, amount) {
   if (!livingCombatant(target) || combat.over) return;
   if (state.debug && state.debug.invulnerable) return;
   if (target.classId === 'leader' && combat.invulnerability > 0) return;
-  if (target.invulnerability > 0) return;
+  if (target.invulnerability > 0 || amount <= 0) return;
+  if (target.ward > 0) {
+    target.ward = 0;
+    addEffect(combat, target.x, target.y, '', '#8ceaff', 0.2, { kind: 'burst' });
+    return;
+  }
 
   let dealt = Math.max(1, amount - Math.max(0, target.armor || 0));
   if (target.guard > 0) dealt *= 1 - clamp(target.guardReduction || 0.35, 0, 0.75);
@@ -860,7 +867,7 @@ function basicAttack(state, combat, actor) {
       .filter((ally) => livingCombatant(ally) && ally.hp < ally.maxHp && distance(actor, ally) <= actor.range)
       .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
     if (wounded) {
-      healCombatant(combat, wounded, actor.healPower);
+      healCombatant(combat, wounded, Math.round(actor.healPower * definition.base.basicHealFactor));
       actor.attackTimer = actor.attackInterval;
       return;
     }
@@ -929,25 +936,43 @@ function triggerSkill(state, combat, actor, skill) {
     skillEffect(actor);
     return true;
   }
+  if (skill.kind === 'aura') {
+    let restored = 0;
+    for (const ally of combat.party) {
+      if (livingCombatant(ally) && distance(actor, ally) <= skill.radius) {
+        restored += healCombatant(combat, ally, power);
+      }
+    }
+    if (restored) skillEffect(actor, skill.radius);
+    return true;
+  }
   if (skill.kind === 'heal') {
     const target = lowestWounded(combat, actor);
     if (!target) return false;
-    const healing = Math.max(8, actor.healPower * 1.5 + actor.damage) * power * actor.skillPower;
+    const healing = actor.healPower * power * Math.min(actor.skillPower, 1.6);
     healCombatant(combat, target, healing);
     skillEffect(target);
+    return true;
+  }
+  if (skill.kind === 'ward') {
+    const nearby = combat.party.filter(ally => livingCombatant(ally) && distance(actor, ally) <= skill.radius);
+    if (!nearby.some(ally => ally.hp <= ally.maxHp * skill.threshold)) return false;
+    for (const ally of nearby) ally.ward = skill.duration;
+    skillEffect(actor, skill.radius);
     return true;
   }
   if (skill.kind === 'healAll') {
     const threshold = skill.threshold || 0.65;
     if (!combat.party.some((ally) => livingCombatant(ally) && ally.hp / ally.maxHp <= threshold)) return false;
-    const healing = Math.max(8, actor.healPower * 1.5 + actor.damage) * power * actor.skillPower;
+    const healing = actor.healPower * power * Math.min(actor.skillPower, 1.6);
     skillEffect(actor);
     for (const ally of combat.party) healCombatant(combat, ally, healing);
     return true;
   }
   if (skill.kind === 'guard') {
     const threshold = skill.threshold || 0.6;
-    if (!combat.party.some((ally) => livingCombatant(ally) && ally.hp / ally.maxHp <= threshold)) return false;
+    const protectedActors = skill.id === 'oathguard' ? [actor] : combat.party;
+    if (!protectedActors.some((ally) => livingCombatant(ally) && ally.hp / ally.maxHp <= threshold)) return false;
     actor.guard = 2.5;
     actor.guardReduction = power;
     skillEffect(actor);
@@ -989,6 +1014,8 @@ function updateSkills(state, combat, actor, dt) {
 }
 
 function updateParty(state, combat, dt, keys) {
+  // Age all wards before anyone casts so every recipient gets the same duration.
+  for (const ally of combat.party) ally.ward = Math.max(0, (ally.ward || 0) - dt);
   updateLeader(state, combat, dt, keys);
   for (let index = 0; index < combat.party.length; index += 1) {
     const actor = combat.party[index];
@@ -1403,6 +1430,7 @@ export function reviveDebugParty(state) {
     member.down = false;
     member.flash = 0;
     member.guard = 0;
+    member.ward = 0;
   }
   combat.leaderDown = false;
   return true;
@@ -1416,6 +1444,7 @@ export function downDebugLeader(state) {
   leader.hp = 0;
   leader.down = true;
   leader.guard = 0;
+  leader.ward = 0;
   combat.leaderDown = true;
   addEffect(combat, leader.x, leader.y - 20, 'LEADER DOWN', PALETTE.danger, 1.2);
   return true;

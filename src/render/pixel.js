@@ -1270,6 +1270,17 @@ function drawActor(ctx, actor, combat, isParty, index, seconds) {
       }
     }
     drawLayers(null, 1);
+    if (isParty && actor.ward > 0) {
+      const x = actor.x + 7;
+      const y = top + 2;
+      const blue = actor.ward < 0.6 ? '#55849e' : '#8ceaff';
+      rect(ctx, x - 1, y - 1, 9, 8, PALETTE.ink);
+      rect(ctx, x, y, 7, 5, blue);
+      rect(ctx, x + 1, y + 5, 5, 1, blue);
+      rect(ctx, x + 2, y + 6, 3, 1, blue);
+      rect(ctx, x + 1, y + 1, 5, 3, '#245080');
+      rect(ctx, x + 3, y + 1, 1, 4, '#ffffff');
+    }
     if (flash > 0) drawLayers(PALETTE.text, clamp(flash * 7, 0.2, 0.86));
   }
   drawHpBar(ctx, actor, visual, isParty);
@@ -1412,15 +1423,19 @@ function drawSkill(ctx, effect, p) {
   const { x, y, skill, color } = effect;
   const r = effect.radius * (0.55 + p * 0.45);
   const a = 0.85 * (1 - p);
-  if (skill === 'mend' || skill === 'sanctuary' || skill === 'rally') {
-    const count = skill === 'sanctuary' ? 3 : skill === 'rally' ? 2 : 1;
+  if (skill === 'life_aura') {
+    pixelRing(ctx, x, y, effect.radius, PALETTE.heal, a, 1, { dash: [3, 5] });
+  } else if (skill === 'rally') {
+    pixelRing(ctx, x, y, effect.radius, '#8ceaff', a, 1);
+  } else if (skill === 'mend' || skill === 'sanctuary') {
+    const count = skill === 'sanctuary' ? 3 : 1;
     for (let i = 0; i < count; i++) {
       const px = x + (i - (count - 1) / 2) * 11;
       const py = y - 10 - p * 10 - (i % 2) * 4;
       rect(ctx, px - 3, py, 7, 2, PALETTE.heal, a);
       rect(ctx, px, py - 3, 2, 7, PALETTE.heal, a);
     }
-  } else if (skill === 'guardian' || skill === 'shield_bash') {
+  } else if (skill === 'oathguard' || skill === 'guardian' || skill === 'shield_bash') {
     pixelRing(ctx, x, y, r, color, a, 1, { dash: [5, 3] });
     if (skill === 'guardian') pixelRing(ctx, x, y, r + 3, color, a / 2, 1);
   } else if (skill === 'hunters_mark' || skill === 'backstab') {

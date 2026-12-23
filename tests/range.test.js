@@ -336,3 +336,120 @@ test('brute landing damage includes exactly the warned radius plus actor radius'
     assert.equal(leader.hp < 1000, offset === 0);
   }
 });
+
+test('leader unlocks one working automatic skill per character level', () => {
+  const ids = ['ember_slash', 'life_aura', 'rally', 'oathguard', 'sunbolt'];
+  for (let level = 1; level <= 5; level++) {
+    const { state, actor } = preparePartyAttack('leader', 24);
+    actor.level = level;
+    actor.hp = 10;
+    for (const id of ids) actor.skillTimers[id] = 0;
+    tick(state, 1 / 60, new Set());
+    assert.deepEqual(ids.filter(id => actor.skillTimers[id] > 0), ids.slice(0, level));
+    assert.equal(actor.guard > 0, level >= 4);
+  }
+});
+
+test('Life Aura respects distance, cooldown, health caps and downed allies', () => {
+  for (const gap of [32, 33, null]) {
+    const { state, actor, combat } = preparePartyAttack('leader', 190);
+    const ally = combat.party[1];
+    actor.level = 2;
+    actor.hp = actor.maxHp - 1;
+    actor.skillTimers.life_aura = 0;
+    actor.skillPower = 99;
+    Object.assign(ally, { x: actor.x + gap, y: actor.y, hp: gap ? 10 : 0, down: !gap });
+    tick(state, 1 / 60, new Set());
+    assert.equal(actor.hp, actor.maxHp);
+    assert.equal(ally.hp, gap === 32 ? 13 : gap ? 10 : 0);
+    assert.ok(combat.effects.some(e => e.skill === 'life_aura' && e.radius === 32));
+    actor.hp -= 10;
+    for (let i = 0; i < 179; i++) tick(state, 1 / 60, new Set());
+    assert.equal(actor.hp, actor.maxHp - 10);
+    tick(state, 1 / 30, new Set());
+    assert.equal(actor.hp, actor.maxHp - 7);
+  }
+});
+
+test('Mender prioritizes lowest health fraction and caps skill scaling independently of damage', () => {
+  const { state, combat, actor } = preparePartyAttack('mender', 180);
+  const leader = combat.party[0];
+  leader.hp = 1;
+  actor.hp = actor.maxHp / 2;
+  actor.damage = 999;
+  actor.skillPower = 10;
+  actor.skillTimers.mend = 0;
+  tick(state, 1 / 60, new Set());
+  assert.equal(actor.healPower, 17);
+  assert.equal(leader.hp, 1 + 9 + 17 * 0.9 * 1.6);
+  assert.equal(actor.skillTimers.mend, 6);
+  assert.equal(actor.attackTimer, actor.attackInterval);
+  actor.level = 3;
+  actor.skillTimers.sanctuary = 0;
+  const before = actor.hp;
+  tick(state, 1 / 60, new Set());
+  assert.equal(actor.hp, before + 17 * 0.65 * 1.6);
+  assert.equal(actor.skillTimers.sanctuary, 16);
+});
+
+function wardParty() {
+  const { state, actor, combat } = preparePartyAttack('leader', 180);
+  const ally = combat.party[1];
+  Object.assign(actor, { level: 3, hp: 50, maxHp: 100 });
+  actor.skillTimers.rally = 0;
+  Object.assign(ally, { down: false, x: actor.x + 36, y: actor.y });
+  const step = () => tick(state, 1 / 60, new Set());
+  function hit(target) {
+    combat.zones.push({ x: target.x, y: target.y, t: 0.01, hostile: true, r: 1, damage: 30 });
+    step();
+  }
+  return { actor, ally, combat, step, hit };
+}
+
+test('Rally Ward blocks one hit per recipient without healing, even after separation', () => {
+  const { actor, ally, combat, step, hit } = wardParty();
+  step();
+  assert.equal(actor.hp, 50);
+  assert.equal(actor.ward, 3);
+  assert.equal(ally.ward, 3);
+  assert.equal(actor.skillTimers.rally, 14);
+  ally.x += 4;
+  combat.invulnerability = 0.1;
+  hit(actor);
+  assert.ok(actor.ward > 0);
+  combat.invulnerability = 0;
+  actor.guard = 1;
+  hit(actor);
+  assert.equal(actor.hp, 50);
+  assert.equal(actor.ward, 0);
+  hit(actor);
+  assert.ok(actor.hp < 50);
+  assert.ok(ally.ward > 0);
+  hit(ally);
+  assert.equal(ally.hp, ally.maxHp);
+  assert.equal(ally.ward, 0);
+});
+
+test('Rally Ward excludes downed and distant allies and expires without stacking', () => {
+  for (const down of [true, false]) {
+    const { actor, ally, step, hit } = wardParty();
+    ally.down = down;
+    ally.x = actor.x + (down ? 20 : 37);
+    ally.hp = down ? 0 : 1;
+    actor.hp = 100;
+    step();
+    assert.equal(actor.ward, 0);
+    actor.hp = 65;
+    step();
+    assert.equal(ally.ward, 0);
+    assert.equal(ally.down, down);
+    assert.equal(ally.hp, down ? 0 : 1);
+    actor.skillTimers.rally = 0;
+    step();
+    assert.equal(actor.ward, 3);
+    for (let i = 0; i < 181; i++) step();
+    assert.equal(actor.ward, 0);
+    hit(actor);
+    assert.ok(actor.hp < 65);
+  }
+});

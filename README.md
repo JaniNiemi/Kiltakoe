@@ -46,6 +46,8 @@ Between quests, use the guild tabs to hire or dismiss adventurers, buy generated
 
 In Roster, select a companion, one of their eight gear slots, and an inventory item. Numbers on gear slots count matching items in the bag. Select a slot to compare the equipped item with an inventory item. An exclamation mark flags a requirement mismatch. Choose Equip or Replace to apply the change. Hero and slot selections persist across tabs. The Stat guide button explains Might, Agility, Spirit, and Intellect, including their per-point bonuses.
 
+The Oathleader gains one automatic skill per character level. Ember Slash, Life Aura, Rally Ward, Oathguard and Sunbolt unlock in that order. Life Aura pulses every three seconds, restoring up to three HP to each living party member within 32 pixels, including the leader. A dashed green ring signals recovery. At 65% HP or less on anyone within 36 pixels, Rally Ward automatically gives every living party member in that circle a blue shield for 3 seconds. Each shield blocks one hit. Dodging preserves it. Cooldown is 14 seconds. Brutes lock onto a reachable landing point before charging. Dodge sideways out of the dotted path and the red landing circle.
+
 The Dojo shows each hero’s level and automatic skill unlocks. On the result screen, expand Reward details to see the base payout and variation.
 
 At Merchant, every bagged item has a Sell button showing its exact resale value: 40% of purchase price rounded down, with a 1-gold minimum for priced items and 0 for zero-price items. Selling removes the item and pays once; trying to sell the same item again fails. Equipped items cannot be sold directly. This frees space in a full 12-item bag while preserving the risk of buying gear for a future recruit.

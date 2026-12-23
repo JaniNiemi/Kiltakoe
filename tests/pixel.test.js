@@ -406,3 +406,12 @@ test('low health pulses at the edge until the leader goes down', () => {
   assert.equal(edge(25), true);
   assert.equal(edge(0), false);
 });
+
+test('Rally Ward badge only appears on a protected living hero', () => {
+  const badge = (ward, down) => renderSignature(makeCombat('forest', {
+    party: [makeActor('leader', { ward, down })],
+  })).calls.some(c => c.color === '#8ceaff' && c.width === 7);
+  assert.ok(badge(3, false));
+  assert.ok(!badge(0, false));
+  assert.ok(!badge(3, true));
+});

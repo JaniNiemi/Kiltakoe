@@ -224,7 +224,7 @@ function companionRole(actor) {
         <p class="skill-line">
           Auto:
           <template v-for="(skill, index) in classDef(selectedActor).skills" :key="skill.id">
-            <span :class="selectedActor.level >= skill.unlockLevel ? 'unlocked' : 'locked'">
+            <span :title="skill.description" :class="selectedActor.level >= skill.unlockLevel ? 'unlocked' : 'locked'">
               {{ skill.name }} L{{ skill.unlockLevel }}
             </span><template v-if="index < classDef(selectedActor).skills.length - 1"> | </template>
           </template>
