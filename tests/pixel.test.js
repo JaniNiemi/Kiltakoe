@@ -633,3 +633,22 @@ test('brute landing telegraph draws a crisp disk and ring at the exact BRUTE_CHA
   const ring = calls.find((c) => c.color === PALETTE.danger && Math.abs(c.alpha - 0.9) < 1e-9 && c.x === 205 - BRUTE_CHARGE.radius && c.y === 130);
   assert.ok(disk && outerInk && ring, 'landing telegraph must draw filled disk, ink outline, and exact-radius danger ring');
 });
+
+test('level-five capstone effects are distinct finite pixel cues', () => {
+  const effects = [
+    { skill: 'challenge', radius: 24, color: CLASS_DEFS.vanguard.accent },
+    { skill: 'chain_mend', radius: 30, color: CLASS_DEFS.mender.accent, chain: [{ x: 260, y: 135 }, { x: 280, y: 155 }] },
+    { skill: 'star_snare', radius: 24, color: CLASS_DEFS.arcanist.accent },
+    { skill: 'piercing_shot', radius: 14, color: CLASS_DEFS.ranger.accent, dirX: 1, dirY: 0 },
+    { skill: 'knife_fan', radius: 24, color: CLASS_DEFS.rogue.accent },
+  ];
+  const signatures = effects.map((effect) => {
+    const combat = makeCombat('hallway', {
+      effects: [{ kind: 'skill', x: 240, y: 135, t: 0.2, max: 0.34, ...effect }],
+    });
+    const result = renderSignature(combat, 0);
+    assertFiniteIntegerCalls(result.calls);
+    return result.signature;
+  });
+  assert.equal(new Set(signatures).size, effects.length);
+});

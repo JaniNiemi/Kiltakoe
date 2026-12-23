@@ -1253,6 +1253,21 @@ function pixelRing(ctx, x, y, radius, color, alpha = 1, thickness = 1, options =
   ctx.globalAlpha = 1;
 }
 
+function pixelLine(ctx, x0, y0, x1, y1, color, alpha = 1, step = 4) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const length = Math.hypot(dx, dy);
+  if (length <= 0.001) {
+    rect(ctx, x0, y0, 1, 1, color, alpha);
+    return;
+  }
+  const nx = dx / length;
+  const ny = dy / length;
+  for (let distance = 0; distance <= length; distance += Math.max(1, step)) {
+    rect(ctx, x0 + nx * distance, y0 + ny * distance, 1, 1, color, alpha);
+  }
+}
+
 function drawLeaderRangeRing(ctx, combat, cacheState = null) {
   const party = combat && Array.isArray(combat.party) ? combat.party : [];
   const leader = party[0];
@@ -1494,6 +1509,22 @@ function drawActor(ctx, actor, combat, isParty, index, seconds, cacheState = nul
       rect(ctx, x + 1, y + 1, 5, 3, '#245080');
       rect(ctx, x + 3, y + 1, 1, 4, '#ffffff');
     }
+    if (isParty && actor.bastion > 0) {
+      const x = actor.x - 12;
+      const y = top + 2;
+      rect(ctx, x - 1, y - 1, 7, 9, PALETTE.ink, 0.9);
+      rect(ctx, x, y, 5, 6, PALETTE.gold, 0.9);
+      rect(ctx, x + 1, y + 6, 3, 2, PALETTE.gold, 0.9);
+      rect(ctx, x + 2, y + 1, 1, 4, '#fff0b3', 0.9);
+    }
+    if (!isParty && actor.taunt > 0) {
+      rect(ctx, actor.x + visual.radius + 2, actor.y - 5, 5, 5, PALETTE.ink, 0.85);
+      rect(ctx, actor.x + visual.radius + 3, actor.y - 4, 3, 3, PALETTE.gold, 0.9);
+    }
+    if (!isParty && actor.snare > 0) {
+      rect(ctx, actor.x - visual.radius - 6, actor.y - 5, 5, 5, PALETTE.ink, 0.85);
+      rect(ctx, actor.x - visual.radius - 5, actor.y - 4, 3, 3, PALETTE.magic, 0.9);
+    }
     if (flash > 0) drawLayers(PALETTE.text, clamp(flash * 7, 0.2, 0.86));
   }
   drawHpBar(ctx, actor, visual, isParty);
@@ -1570,6 +1601,15 @@ function drawProjectiles(ctx, combat, cacheState = null) {
     const vertical = Math.abs(vy) > Math.abs(vx) * 1.4;
     const rotation = vertical ? (vy >= 0 ? 1 : 3) : (vx < 0 ? 2 : 0);
     const scale = numberOr(projectile.r ?? projectile.radius, 3) >= 7 ? 2 : 1;
+    if (kind === 'piercing_shot') {
+      const length = Math.hypot(vx, vy) || 1;
+      const nx = vx / length;
+      const ny = vy / length;
+      for (const side of [-2, 2]) {
+        rect(ctx, x - nx * 9 - ny * side, y - ny * 9 + nx * side, 2, 2, palette.a, 0.62);
+        rect(ctx, x - nx * 13 - ny * side, y - ny * 13 + nx * side, 1, 1, '#fff4d6', 0.48);
+      }
+    }
     if (hostile) {
       blitCenteredCached(ctx, cacheState, sprite, palette, x, y, { scale, rotation, override: PALETTE.ink, outset: 1 });
     }
@@ -1615,12 +1655,18 @@ function drawWarnings(ctx, combat) {
       || (volley && enemy.variant === 'necromancer');
     if (aiming) {
       let nearest = Infinity;
-      let target;
-      for (const actor of combat.party || []) {
-        const distance = Math.hypot(actor.x - enemy.x, actor.y - enemy.y);
-        if (!actor.down && distance < nearest) {
-          nearest = distance;
-          target = actor;
+      let target = enemy.taunt > 0
+        ? (combat.party || []).find((actor) => actor.id === enemy.tauntTargetId && !actor.down && actor.hp > 0)
+        : null;
+      if (target) {
+        nearest = Math.hypot(target.x - enemy.x, target.y - enemy.y);
+      } else {
+        for (const actor of combat.party || []) {
+          const distance = Math.hypot(actor.x - enemy.x, actor.y - enemy.y);
+          if (!actor.down && distance < nearest) {
+            nearest = distance;
+            target = actor;
+          }
         }
       }
       if (!target || (!volley && nearest > enemy.range)) continue;
@@ -1646,7 +1692,54 @@ function drawSkill(ctx, effect, p) {
   const { x, y, skill, color } = effect;
   const r = effect.radius * (0.55 + p * 0.45);
   const a = 0.85 * (1 - p);
-  if (skill === 'life_aura') {
+  const capstoneRadius = Math.max(1, numberOr(effect.radius, 12));
+  if (skill === 'challenge') {
+    pixelRing(ctx, x, y, capstoneRadius, PALETTE.gold, a, 1, { dash: [4, 3] });
+    pixelRing(ctx, x, y, Math.max(1, capstoneRadius - 3), color, a * 0.65, 1);
+    for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+      rect(ctx, x + dx * capstoneRadius - 1, y + dy * capstoneRadius - 1, 3, 3, PALETTE.gold, a);
+    }
+  } else if (skill === 'chain_mend') {
+    const chain = Array.isArray(effect.chain) ? effect.chain : [];
+    let previous = { x, y };
+    for (const point of chain) {
+      pixelLine(ctx, previous.x, previous.y, point.x, point.y, PALETTE.heal, a * 0.8, 4);
+      rect(ctx, point.x - 3, point.y, 7, 2, PALETTE.heal, a);
+      rect(ctx, point.x, point.y - 3, 2, 7, '#d8ffe5', a);
+      previous = point;
+    }
+    if (!chain.length) pixelRing(ctx, x, y, capstoneRadius, PALETTE.heal, a, 1, { dash: [2, 4] });
+  } else if (skill === 'star_snare') {
+    pixelDisc(ctx, x, y, capstoneRadius, PALETTE.magic, a * 0.1);
+    pixelRing(ctx, x, y, capstoneRadius, PALETTE.magic, a, 1, { dash: [2, 4] });
+    for (let index = 0; index < 4; index += 1) {
+      const angle = index * Math.PI / 2 + p * 0.5;
+      rect(ctx, x + Math.cos(angle) * capstoneRadius - 1, y + Math.sin(angle) * capstoneRadius - 1,
+        3, 3, '#f0d4ff', a);
+    }
+    rect(ctx, x - 4, y, 9, 1, PALETTE.magic, a * 0.8);
+    rect(ctx, x, y - 4, 1, 9, PALETTE.magic, a * 0.8);
+  } else if (skill === 'piercing_shot') {
+    const dx = numberOr(effect.dirX, 1);
+    const dy = numberOr(effect.dirY, 0);
+    const length = Math.hypot(dx, dy) || 1;
+    const nx = dx / length;
+    const ny = dy / length;
+    for (const offset of [-3, 0, 3]) {
+      pixelLine(ctx, x - nx * 12 - ny * offset, y - ny * 12 + nx * offset,
+        x + nx * 12 - ny * offset, y + ny * 12 + nx * offset, color, a * 0.85, 3);
+    }
+    rect(ctx, x + nx * 13 - 1, y + ny * 13 - 1, 3, 3, '#fff4d6', a);
+  } else if (skill === 'knife_fan') {
+    pixelRing(ctx, x, y, Math.max(1, capstoneRadius - 4), color, a * 0.45, 1, { dash: [2, 5] });
+    for (let index = 0; index < 8; index += 1) {
+      const angle = index * Math.PI / 4 + p * 0.35;
+      const px = x + Math.cos(angle) * capstoneRadius;
+      const py = y + Math.sin(angle) * capstoneRadius;
+      rect(ctx, px - 1, py - 1, index % 2 ? 3 : 2, index % 2 ? 1 : 2,
+        index % 2 ? color : '#ffd0b5', a);
+    }
+  } else if (skill === 'life_aura') {
     pixelRing(ctx, x, y, effect.radius, PALETTE.heal, a, 1, { dash: [3, 5] });
   } else if (skill === 'rally') {
     pixelRing(ctx, x, y, effect.radius, '#8ceaff', a, 1);

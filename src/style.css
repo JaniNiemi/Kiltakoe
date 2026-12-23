@@ -1285,8 +1285,13 @@ button:disabled { opacity: .63; }
 .dojo-card .portrait { width: clamp(72px, 12vh, 120px); height: auto; margin: auto; }
 .dojo-card h3 { color: var(--class-color); min-height: 2.2em; font-size: clamp(16px, 1.4vw, 22px); }
 .dojo-card p, .dojo-skills { font-size: 14px; }
-.dojo-skills { color: var(--muted); }
+.dojo-skills { display: grid; gap: 1px; color: var(--muted); }
 .dojo-skills span, .dojo-reason { display: block; }
+.dojo-skills span { line-height: 1.25; overflow-wrap: anywhere; }
+.skill-line { line-height: 1.5; overflow-wrap: anywhere; }
+.skill-line span { overflow-wrap: anywhere; }
+.dojo-skills .capstone, .skill-line .capstone { font-weight: 700; }
+.dojo-skills .capstone.unlocked, .skill-line .capstone.unlocked { color: var(--gold); }
 .dojo-cost { min-height: 44px; }
 .level-pips { display: flex; gap: 4px; margin-top: 10px; }
 .level-pips span { height: 8px; flex: 1; background: #100e1c; }

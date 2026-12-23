@@ -40,14 +40,14 @@ The intended appeal is the combination of moment-to-moment survival, party compo
 | D-11 | Dojo | A dojo upgrades party-member levels using gold only. Training should be fairly expensive, creating a choice between improving current members and replacing them. |
 | D-12 | Roster turnover | Dismissing or kicking out party members and hiring replacements is an intended strategic option. |
 | D-13 | Run reset | For the current scope, a whole-party wipe or maximum Peril ends the run and resets everything. Leader loss alone does not end the quest while a companion lives. Persistent cross-run unlocks may be considered later, but are not part of the current design. |
-| D-14 | Class and stat rules | Use original classes and a small stat system inspired by D&D, not the full D&D ruleset. Each class has a couple of skills unlocked based on its level. The exact class/stat list and skill details are open; activation is settled by D-19. |
+| D-14 | Class and stat rules | Use original classes and a small stat system inspired by D&D, not the full D&D ruleset. Each class has level-unlocked skills; companion level-5 capstones are settled by D-44. Other exact class/stat list and skill details are open; activation is settled by D-19. |
 | D-15 | Variable party cap | The party starts at 2 total characters (the leader plus one companion) and can grow to 5 total characters (the leader plus four companions) through player levels. The exact level thresholds are open. |
 | D-16 | Questline run length | A run requires 10 completed main-questline contracts by default, followed by the final boss. Optional side contracts are bounded by Peril rather than a fixed total-quest count. The required amount is data-driven per questline so future lines can vary it. |
 | D-17 | Paid rerolls | Both quest boards and shops can be rerolled with gold. The price escalates after each reroll in a hub; the base price, reset timing, and any limits are open. |
 | D-18 | UI technology | Vue 3 with Vite and JavaScript ES modules is the confirmed application stack. The offline requirement remains open. |
 | D-21 | Pixel-art presentation | Original 16-bit-style fantasy pixel art is confirmed: a 480x270 internal canvas, 16-pixel tiles, small sprite matrices, a limited palette, and nearest-neighbor scaling. |
 | D-22 | Viewport-first interface | Party management and combat keep primary content and controls visible without page scrolling at the verified desktop sizes. Quest cards only select and align to the same top edge even when content heights differ; one framed Start Quest button sits in the center of guild navigation and explains its disabled state. Companion selection keeps eight gear slots and filtered inventory adjacent. Essential instructions must not be hidden to make content fit. |
-| D-19 | Class-skill activation | Level-unlocked class skills trigger automatically through AI rather than requiring additional player input. Exact triggers, cooldowns, and targeting rules are open. |
+| D-19 | Class-skill activation | Level-unlocked class skills trigger automatically through AI rather than requiring additional player input. Exact triggers, cooldowns, and targeting rules remain Proposed except where D-44 confirms capstone behavior. |
 | D-20 | Story selection | The player explicitly selects the main questline before run creation and cannot change it during that run. The initial Dragon, Necromancer, and Cult villains are independent. This replaces the former first-two-quest weighting rule; scene-weight values remain Proposed. |
 | D-23 | Party continuity | Living companions follow stable, direction-aware role formation and retain automatic attacks and skills. While the leader lives, front-line roles approach the closest reachable enemy and backline roles locally kite nearby threats inside a dedicated hard player circle, returning to formation when no threat is near. Actual living-companion positions are constrained after movement and again after skills; the visible basic-attack ring is not this boundary. After leader loss, living companions pursue the objective autonomously and player movement/dash are unavailable. Quest defeat occurs only on a whole-party wipe; maximum Peril separately ends the run under D-42; objective success wins an exact same-checkpoint tie. Normal success preserves down flags on the result screen, then returning to the guild revives everyone at full HP and restores player control. |
 | D-24 | Quest-driven scenes | Combat uses 12 original pixel-art scenes: `sewer`, `cave`, `hallway`, `castle-hallway`, `dragon-den`, `necromancer-main-room`, `cultist-ritual-room`, `forest`, `graveyard`, `arcane-library`, `sunlit-ruins`, and `mushroom-grotto`. Quest type, tier, tags, and revealed active story influence selection. Dragon, necromancer, and cult bosses use `dragon-den`, `necromancer-main-room`, and `cultist-ritual-room` respectively. Weight values remain Proposed. |
@@ -70,6 +70,7 @@ The intended appeal is the combination of moment-to-moment survival, party compo
 | D-41 | Main progress and side contracts | A questline defaults to 10 required main completions. Main offers use generated clear, collect, or survive objectives with authored milestones at quests 3, 6, 9, and 10. Every board and reroll guarantees at least one main offer; its difficulty is level-banded with bounded variation as Proposed tuning. Other lines appear only as side contracts, pay their full displayed Gold/Fame and normal XP, and never advance their own main tracks. |
 | D-42 | Peril | Each completed side contract adds 1 Peril; main contracts and rerolls do not change it, and main contracts never reduce it. The current value and next consequence are visible before accepting side work. Proposed starting values add clearly announced final-boss modifiers at 4 and 8 Peril; 10 causes a distinct kingdom-falls terminal result and full run reset. Side-contract rewards are paid through the normal exact one-time path before this ending is applied. |
 | D-43 | Hero recognition | Defeating the selected final antagonist declares the player a Hero with a path-specific title and a party-aware epilogue, including the conditional leader-revival text. The normal board closes when the boss unlocks, victory remains terminal with no post-game farming or persistent unlocks, and New Run returns to questline selection. |
+| D-44 | Companion level-5 capstones | Owner approved one original automatic capstone for each of the five companion classes at character level 5, in addition to existing level 1/3 skills. Vanguard Challenge taunts nearby minions when 2+ enemies close in and grants bounded personal reduction; Mender Chain Mend chains capped healing through 2+ wounded living allies; Arcanist Star Snare hits and slows a 3+ cluster; Ranger Piercing Shot requires Hunter's Mark plus a lined-up second enemy and hits at most 3; Rogue Knife Fan retaliates against 3+ surrounders with brief invulnerability. Damage/healing scaling and per-target amounts are bounded, bosses take reduced capstone damage and resist control, and no capstone revives or overheals. Leader skills, progression, formation, and Peril are unchanged; numeric tuning is Proposed in section 5B. |
 
 ### Presentation trial · pending owner review
 
@@ -108,7 +109,7 @@ The initial campaign antagonists are a threatening dragon, an evil necromancer, 
 
 The player moves the leader through an arena or encounter and avoids telegraphed danger. A defensive dash is available; damaging manual attacks are not part of the approved control scheme. The leader and living companions select targets and attack automatically according to their classes, stats, equipment, skills, and AI behavior.
 
-Each class has a couple of level-unlocked skills, and those skills trigger automatically through AI rather than additional player input. Exact triggers, cooldowns, and targeting rules are provisional content in section 5B. Living companions use stable, direction-aware role formation as a fallback while the leader lives. During combat, front-line roles approach the closest reachable enemy and backline roles locally kite nearby threats inside a dedicated hard player circle, returning to formation when no threat is near. Actual living-companion positions are constrained after movement and again after skills; the visible basic-attack ring is not this boundary. After leader loss, living companions pursue clear, collect, survive, or boss objectives autonomously; player movement and dash are unavailable. Quest defeat occurs only on a whole-party wipe, and objective success wins an exact same-checkpoint tie; maximum Peril separately causes the kingdom-falls run ending under D-42. Relic quests show one relic at a time, with the next appearing 2 seconds after collection in the first vertical slice. Future companion positioning, focus-target controls, and additional utility input remain open.
+Each companion class has level 1/3 skills and the D-44 level-5 capstone, while the leader retains five level-by-level skills; all trigger automatically through AI rather than additional player input. Existing tuning remains provisional in section 5B, with D-44 capstone conditions confirmed and numeric values Proposed. Living companions use stable, direction-aware role formation as a fallback while the leader lives. During combat, front-line roles approach the closest reachable enemy and backline roles locally kite nearby threats inside a dedicated hard player circle, returning to formation when no threat is near. Actual living-companion positions are constrained after movement and again after skills; the visible basic-attack ring is not this boundary. After leader loss, living companions pursue clear, collect, survive, or boss objectives autonomously; player movement and dash are unavailable. Quest defeat occurs only on a whole-party wipe, and objective success wins an exact same-checkpoint tie; maximum Peril separately causes the kingdom-falls run ending under D-42. Relic quests show one relic at a time, with the next appearing 2 seconds after collection in the first vertical slice. Future companion positioning, focus-target controls, and additional utility input remain open.
 
 ### Results and rewards
 
@@ -155,7 +156,7 @@ These values are **Confirmed** by owner approval of the full preset. They are th
 
 - Keep a fixed Oathleader and add five original companion classes: Vanguard, Mender, Arcanist, Ranger, and Rogue. Allow duplicate classes with unique adventurer IDs.
 - Use four small stats: Might, Agility, Spirit, and Intellect, generated in the 1-5 range. Class bases and equipment derive HP, damage, healing, movement, attack rate, and skill power.
-- Give each class two automatic skills, unlocked at character levels 1 and 3. Use nearest-target and role-based AI; no manual damaging ability.
+- Give each companion class three automatic skills, unlocked at character levels 1, 3, and 5 under D-44; the fixed Oathleader retains its five level-by-level skills. Use nearest-target and role-based AI; no manual damaging ability.
 - Use a 0.18-second dash with a 1.8-second cooldown and 0.28 seconds of invulnerability. P pauses.
 - Living companions use stable, direction-aware role formation as a fallback and retain automatic basic attacks and unlocked skills. Vanguard/tank slots are ahead, melee slots ahead or flanking, and healer/caster/ranged slots behind. During leader-alive combat, front-line roles approach the closest reachable enemy and backline roles locally kite nearby threats. Combat targets and actual living-companion positions are constrained to a dedicated hard player circle, with the actual-position clamp applied after movement and again after skills; no-threat targets return to the base formation. Movement and dash direction rotate that formation; basic-attack facing does not. Followers catch up during normal movement and dashes. Downed allies retain their role ranks so remaining slots do not reshuffle. Exact formation offsets, catch-up speeds, and combat-positioning values are Proposed in section 5B.
 - Leader loss does not fail the quest while a companion lives. Living companions switch to objective-aware autonomous AI, and player movement/dash are unavailable. A living leader continues solo when every companion is down. Quest defeat occurs only on a whole-party wipe; maximum Peril separately ends the run under D-42; objective success wins an exact same-checkpoint tie, and earlier resolved outcomes cannot be reversed.
@@ -204,7 +205,7 @@ These values are **Confirmed** by owner approval of the full preset. They are th
 
 The following values were needed to make the first vertical slice playable, but were not separately approved in the preset. They are **Proposed** implementation content, not confirmed long-term balance decisions:
 
-- The initial skill names, effects, cooldowns, and AI triggers in `src/game/config.js` are provisional content for the six playable classes.
+- The existing level 1/3 skill names, effects, cooldowns, and AI triggers in `src/game/config.js` are provisional content for the six playable classes. D-44 confirms the companion capstone mechanics; their numeric tuning is isolated below as Proposed.
 - Normal quests award `15 + 5 * difficulty` player XP and `10 + 5 * difficulty` character XP. The final boss awards 50 player XP and 40 character XP.
 - The roster Stat guide documents the current derived-stat coefficients; their final balance remains Proposed with these tables. Per point above 1: Might gives +2 damage; Agility gives +4 movement speed and +6% attack speed; Spirit gives +8 max HP and +2 healing power; Intellect gives +12% skill power and +1 healing power. Class bases, character level, and equipment affixes also affect final values.
 - The owner requested difficulty-scaled completion requirements. Current Proposed values are Recruit: 10 kills, 3 relics, or 15 seconds; Veteran: 15 kills, 5 relics, or 25 seconds; Elite: 25 kills, 8 relics, or 40 seconds, depending on quest type. The final boss remains a single-target objective. This revision adds no enemy-toughness scaling; existing enemy stats and AI tuning remain provisional.
@@ -226,6 +227,20 @@ The following values were needed to make the first vertical slice playable, but 
 
 These tables are isolated in the data/generator modules so they can be reviewed and balanced without rewriting the simulation or Vue screens.
 
+### Level-5 companion capstone tuning
+
+D-44 confirms the five capstone mechanics and their automatic level-5 unlocks. The following numbers are **Proposed** pending the owner's balance audit, not confirmed long-term balance values.
+
+| Class | Capstone | Proposed trigger and effect | Bounded scaling and boss handling |
+| --- | --- | --- | --- |
+| Vanguard | Challenge | When 2+ enemies are within 58 px, taunt nearby non-boss enemies for 2.5s and grant the Vanguard 30% personal damage reduction for 3s. Cooldown 12s. | Reduction is capped at 50%; bosses are immune to the taunt. Failed pack conditions do not spend the cooldown. |
+| Mender | Chain Mend | When 2+ living allies are below 55% HP, chain through up to 3 wounded allies within 64 px of the previous recipient. Base healing is 80% of healing power with 65% falloff per jump. Cooldown 12s. | Skill power caps at 1.6×; per-jump caps are 20/13/8.45 HP before missing-HP limits. Downed allies are excluded and healing never exceeds max HP. |
+| Arcanist | Star Snare | When 3+ enemies cluster within 46 px of a target in 150 px cast range, deal 90% damage and set normal movement speed to 55% for 2s. Cooldown 12s. | Skill power caps at 1.5× and damage at 32. Bosses take 35% damage, capped at 5% max HP, and receive only 0.8s at 85% movement speed. |
+| Ranger | Piercing Shot | Require Hunter's Mark on a target in 170 px range and at least one other enemy in the 6 px line corridor (plus enemy radius). Fire a 115% damage projectile through at most 3 enemies. Cooldown 10s. | Skill power caps at 1.6× and damage at 36 per target. Bosses take 45% damage, capped at 6% max HP; each target can be hit only once. |
+| Rogue | Knife Fan | When 3+ enemies are within 42 px, deal 90% damage to each once and grant 0.35s invulnerability. Cooldown 10s. | Skill power caps at 1.5× and damage at 30 per target. Bosses take 40% damage, capped at 5% max HP. |
+
+Capstone damage caps apply after critical-hit and Hunter's Mark multipliers. All random rolls use the run's seeded RNG. Existing basic attacks, level 1/3 skills, leader skills, formation constraints, progression, and Peril rules are unchanged.
+
 ## 6. Rules that still need specification
 
 The confirmed preset in section 5A settles the first vertical slice. Only these broader or content-level questions remain open:
@@ -238,7 +253,7 @@ The confirmed preset in section 5A settles the first vertical slice. Only these 
 
 ### Classes, stats, and levels
 
-- What are the final skill names, visual effects, cooldowns, and precise triggering conditions for each class?
+- What final numeric tuning should be adopted for the existing level 1/3 skills and the Proposed D-44 capstone values after playtesting?
 - What names, backgrounds, and stat distributions should generated adventurers use?
 - What specific content belongs to each fame tier?
 
@@ -265,7 +280,7 @@ The confirmed preset in section 5A settles the first vertical slice. Only these 
 The approved preset is sufficient for the first vertical slice. The next design pass should prioritize:
 
 1. Playtest the Proposed difficulty-scaled objective requirements, gold multiplier, formation/combat-positioning and stat tuning, basic ranges, scene weights, 2-second relic delay, main-offer level band, and Peril boss modifiers before adopting final balance values.
-2. Final skill names, effects, cooldowns, and AI triggers for the six playable classes.
+2. Playtest the existing level 1/3 skills and Proposed D-44 capstone tuning before adopting final values.
 3. Specific hire and equipment content unlocked at each fame tier.
 4. Generated name and affix tables, plus whether salvaging should exist alongside selling.
 5. Local saves, offline requirements, and input/accessibility scope beyond the confirmed terminal New Run flow.
@@ -358,3 +373,8 @@ Proposed tuning for playtest:
 - Self-centered AoE targeting: `ember_slash`, `shield_bash`, and `flame_nova` now require at least one living enemy within `radius + enemy.r` before firing, preventing wasted cooldowns on unreachable targets while preserving Flame Nova's 48 px defensive identity and target-centered `backstab`.
 - Brute charge landing clarity: landing blast collision now checks exact `distance(enemy, ally) <= BRUTE_CHARGE.radius` (24 px) rather than adding `ally.r`, matching the displayed landing circle. In-transit physical body contact (`enemy.r + ally.r`), locked direction/endpoint, wind-up, duration, and one-hit-per-target remain unchanged. The warning adds a subtle translucent danger fill and 1 px ink outline around the 24 px disk.
 - No changes were made to Mender healing, Life Aura, Rally Ward, enemy scaling, or final-boss balance.
+
+### Level-5 companion capstones — D-44
+
+- Owner approved original automatic capstones for Vanguard, Mender, Arcanist, Ranger, and Rogue at character level 5. Challenge, Chain Mend, Star Snare, Piercing Shot, and Knife Fan add pack control, chained triage, cluster control, marked-line piercing, and surrounded retaliation respectively. Existing leader skills, level 1/3 companion skills, progression, formation, and Peril remain unchanged.
+- Capstone scaling is bounded after critical and mark multipliers. Bosses receive reduced damage and resist taunt/snare; Chain Mend excludes downed allies and uses the normal missing-HP healing cap. Numeric values remain Proposed in section 5B pending the owner's balance audit. Targeted simulation and pixel fixtures were added for owner-run verification; no test or browser result is claimed by this entry.

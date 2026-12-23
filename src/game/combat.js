@@ -87,6 +87,8 @@ export function recoverCombatParty(state) {
     member.flash = 0;
     member.guard = 0;
     member.ward = 0;
+    member.bastion = 0;
+    member.bastionReduction = 0;
     member.invulnerability = 0;
     member.attackTimer = 0;
     for (const key of Object.keys(member.skillTimers)) member.skillTimers[key] = 0;
@@ -149,6 +151,8 @@ function createCombatant(state, actor, index) {
     mark: 0,
     guard: 0,
     ward: 0,
+    bastion: 0,
+    bastionReduction: 0,
     healPower: derived.healPower,
     skillPower: derived.skillPower,
     armor: derived.armor,
@@ -299,6 +303,10 @@ function spawnEnemy(state, combat, kind, position) {
     flash: 0,
     mark: 0,
     markPower: 1,
+    taunt: 0,
+    tauntTargetId: null,
+    snare: 0,
+    snareFactor: 1,
   };
   combat.enemies.push(enemy);
   return enemy;
@@ -393,6 +401,10 @@ function nearestRelic(combat, source) {
 }
 
 function nearestParty(combat, source) {
+  if (finite(source.taunt, 0) > 0 && source.tauntTargetId) {
+    const taunter = combat.party.find((actor) => actor.id === source.tauntTargetId && livingCombatant(actor));
+    if (taunter) return taunter;
+  }
   let best = null;
   let bestDistance = Infinity;
   for (const actor of combat.party) {
@@ -429,6 +441,14 @@ function addProjectile(combat, source, target, options) {
     life: options.life || 4,
     color: options.color || PALETTE.text,
     kind: options.kind || 'shot',
+    ...(options.pierce ? {
+      pierce: Math.max(1, Math.floor(options.pierce)),
+      hit: [],
+      capstone: Boolean(options.capstone),
+      damageCap: Number.isFinite(options.damageCap) ? options.damageCap : Infinity,
+      bossDamageMultiplier: Number.isFinite(options.bossDamageMultiplier) ? options.bossDamageMultiplier : 1,
+      bossHpFraction: Number.isFinite(options.bossHpFraction) ? options.bossHpFraction : 1,
+    } : {}),
   });
 }
 
@@ -460,10 +480,10 @@ function rolledDamage(state, combatant, amount) {
   return { damage: critical ? amount * 1.75 : amount, critical };
 }
 
-function damageEnemy(state, combat, enemy, amount, critical = false) {
+function damageEnemy(state, combat, enemy, amount, critical = false, maxDamage = Infinity) {
   if (!livingEnemy(enemy) || combat.over) return;
   const marked = enemy.mark > 0 ? (enemy.markPower || 1.35) : 1;
-  const dealt = Math.max(1, amount * marked);
+  const dealt = Math.min(Math.max(1, amount * marked), Math.max(1, finite(maxDamage, Infinity)));
   enemy.hp -= dealt;
   enemy.flash = 0.12;
   addEffect(combat, enemy.x, enemy.y - enemy.r, String(Math.round(dealt)),
@@ -490,6 +510,7 @@ function hurtCombatant(state, combat, target, amount) {
 
   let dealt = Math.max(1, amount - Math.max(0, target.armor || 0));
   if (target.guard > 0) dealt *= 1 - clamp(target.guardReduction || 0.35, 0, 0.75);
+  if (target.bastion > 0) dealt *= 1 - clamp(target.bastionReduction || 0, 0, 0.5);
   const guardian = combat.party.find((actor) => (
     livingCombatant(actor) && actor !== target && actor.classId === 'vanguard' &&
     actor.guard > 0 && distance(actor, target) <= 62
@@ -504,6 +525,14 @@ function hurtCombatant(state, combat, target, amount) {
   target.hp = 0;
   target.down = true;
   target.guard = 0;
+  target.bastion = 0;
+  target.bastionReduction = 0;
+  for (const enemy of combat.enemies) {
+    if (enemy.tauntTargetId === target.id) {
+      enemy.taunt = 0;
+      enemy.tauntTargetId = null;
+    }
+  }
   if (target.classId === 'leader' || combat.party[0] === target) {
     combat.leaderDown = true;
     addEffect(combat, target.x, target.y - 20, 'LEADER DOWN', PALETTE.danger, 1.2);
@@ -900,13 +929,206 @@ function lowestWounded(combat, source, threshold = 1) {
     .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0] || null;
 }
 
+function boundedSkillPower(actor, skill) {
+  const cap = Math.max(0.1, finite(skill.skillPowerCap, 1.6));
+  return clamp(finite(actor.skillPower, 1), 0, cap);
+}
+
+function capstoneAmount(actor, skill) {
+  return Math.max(0, finite(actor.damage, 0) * finite(skill.power, 1) * boundedSkillPower(actor, skill));
+}
+
+function capstoneDamageCap(skill, enemy) {
+  const absolute = Math.max(1, finite(skill.damageCap, Infinity));
+  if (enemy.kind !== 'boss') return absolute;
+  const fraction = clamp(finite(skill.bossHpFraction, 0.08), 0.01, 1);
+  const maximum = Math.max(1, finite(enemy.maxHp, finite(enemy.hp, 1)));
+  return Math.min(absolute, Math.max(1, maximum * fraction));
+}
+
+function capstoneBossMultiplier(skill, enemy) {
+  return enemy.kind === 'boss' ? clamp(finite(skill.bossDamageMultiplier, 0.5), 0, 1) : 1;
+}
+
+function hitCapstone(state, combat, actor, skill, enemy) {
+  if (!livingEnemy(enemy)) return;
+  const amount = capstoneAmount(actor, skill) * capstoneBossMultiplier(skill, enemy);
+  const hit = rolledDamage(state, actor, amount);
+  damageEnemy(state, combat, enemy, hit.damage, hit.critical, capstoneDamageCap(skill, enemy));
+}
+
+function hitCapstoneProjectile(state, combat, projectile, enemy) {
+  const amount = finite(projectile.damage, 0) * capstoneBossMultiplier(projectile, enemy);
+  damageEnemy(state, combat, enemy, amount, projectile.critical, capstoneDamageCap(projectile, enemy));
+}
+
+function clusteredTarget(combat, actor, skill) {
+  const radius = Math.max(1, finite(skill.radius, 46));
+  const castRange = Math.max(1, finite(skill.castRange, 150));
+  const required = Math.max(1, Math.floor(finite(skill.triggerCount, 3)));
+  let best = null;
+  for (const center of combat.enemies) {
+    if (!livingEnemy(center) || distance(actor, center) > castRange) continue;
+    const targets = combat.enemies.filter((enemy) => (
+      livingEnemy(enemy) && distance(center, enemy) <= radius + finite(enemy.r, 0)
+    ));
+    if (targets.length < required) continue;
+    if (!best || targets.length > best.targets.length || (
+      targets.length === best.targets.length && distance(actor, center) < distance(actor, best.center)
+    )) best = { center, targets };
+  }
+  return best;
+}
+
+function piercingTarget(combat, actor, skill) {
+  const castRange = Math.max(1, finite(skill.castRange, 170));
+  const lineWidth = Math.max(0, finite(skill.lineWidth, 6));
+  const required = Math.max(2, Math.floor(finite(skill.minTargets, 2)));
+  const candidates = combat.enemies
+    .filter((enemy) => livingEnemy(enemy) && finite(enemy.mark, 0) > 0 && distance(actor, enemy) <= castRange)
+    .sort((a, b) => distance(actor, a) - distance(actor, b));
+  for (const target of candidates) {
+    const dx = target.x - actor.x;
+    const dy = target.y - actor.y;
+    const length = Math.hypot(dx, dy);
+    if (length <= 0.0001) continue;
+    const nx = dx / length;
+    const ny = dy / length;
+    const lined = combat.enemies.filter((enemy) => {
+      if (!livingEnemy(enemy)) return false;
+      const offsetX = enemy.x - actor.x;
+      const offsetY = enemy.y - actor.y;
+      const projection = offsetX * nx + offsetY * ny;
+      if (projection <= 0 || projection > castRange) return false;
+      const perpendicular = Math.abs(offsetX * ny - offsetY * nx);
+      return perpendicular <= lineWidth + finite(enemy.r, 0);
+    });
+    if (lined.length >= required) return { target, targets: lined };
+  }
+  return null;
+}
+
 function triggerSkill(state, combat, actor, skill) {
   const definition = CLASS_DEFS[actor.classId] || CLASS_DEFS.leader;
   const power = skill.power || 1;
   const amount = actor.damage * power * actor.skillPower;
-  function skillEffect(center, radius = 12) {
+  function skillEffect(center, radius = 12, details = {}) {
     addEffect(combat, center.x, center.y, '', definition.accent, 0.34,
-      { kind: 'skill', skill: skill.id, radius });
+      { kind: 'skill', skill: skill.id, radius, ...details });
+  }
+  if (skill.kind === 'taunt') {
+    const radius = Math.max(1, finite(skill.radius, 58));
+    const nearby = combat.enemies.filter((enemy) => (
+      livingEnemy(enemy) && distance(actor, enemy) <= radius + finite(enemy.r, 0)
+    ));
+    if (nearby.length < Math.max(1, Math.floor(finite(skill.triggerCount, 2)))) return false;
+    const duration = Math.max(0, finite(skill.duration, 2.5));
+    actor.bastion = Math.max(finite(actor.bastion, 0), Math.max(0, finite(skill.guardDuration, 3)));
+    actor.bastionReduction = Math.max(finite(actor.bastionReduction, 0), clamp(finite(skill.power, 0.3), 0, 0.5));
+    for (const enemy of nearby) {
+      if (enemy.kind === 'boss') continue;
+      enemy.taunt = Math.max(finite(enemy.taunt, 0), duration);
+      enemy.tauntTargetId = actor.id;
+    }
+    skillEffect(actor, radius);
+    return true;
+  }
+  if (skill.kind === 'chainHeal') {
+    const radius = Math.max(1, finite(skill.radius, 64));
+    const threshold = clamp(finite(skill.threshold, 0.55), 0, 1);
+    const minimum = Math.max(1, Math.floor(finite(skill.minTargets, 2)));
+    const maximum = Math.max(minimum, Math.floor(finite(skill.maxTargets, 3)));
+    const remaining = combat.party.filter((ally) => (
+      livingCombatant(ally) && ally.hp < ally.maxHp && ally.hp / ally.maxHp < threshold
+    ));
+    if (remaining.length < minimum) return false;
+    const targets = [];
+    let source = actor;
+    while (targets.length < maximum && remaining.length > 0) {
+      let bestIndex = -1;
+      let bestFraction = Infinity;
+      let bestDistance = Infinity;
+      for (let index = 0; index < remaining.length; index += 1) {
+        const candidate = remaining[index];
+        const currentDistance = distance(source, candidate);
+        if (currentDistance > radius) continue;
+        const fraction = candidate.hp / candidate.maxHp;
+        if (fraction < bestFraction || (fraction === bestFraction && currentDistance < bestDistance)) {
+          bestIndex = index;
+          bestFraction = fraction;
+          bestDistance = currentDistance;
+        }
+      }
+      if (bestIndex < 0) break;
+      const [next] = remaining.splice(bestIndex, 1);
+      targets.push(next);
+      source = next;
+    }
+    if (targets.length < minimum) return false;
+    const falloff = clamp(finite(skill.falloff, 0.65), 0.1, 1);
+    const healCap = Math.max(0, finite(skill.maxHeal, 20));
+    let restored = 0;
+    for (let index = 0; index < targets.length; index += 1) {
+      const scale = Math.pow(falloff, index);
+      const amount = Math.min(
+        finite(actor.healPower, 0) * power * boundedSkillPower(actor, skill) * scale,
+        healCap * scale,
+      );
+      restored += healCombatant(combat, targets[index], amount);
+    }
+    if (restored <= 0) return false;
+    skillEffect(actor, radius, { chain: targets.map((target) => ({ x: target.x, y: target.y })) });
+    return true;
+  }
+  if (skill.kind === 'snare') {
+    const cluster = clusteredTarget(combat, actor, skill);
+    if (!cluster) return false;
+    for (const enemy of cluster.targets) {
+      const boss = enemy.kind === 'boss';
+      const duration = Math.max(0, boss ? finite(skill.bossDuration, 0.8) : finite(skill.duration, 2));
+      const factor = clamp(boss ? finite(skill.bossSlowFactor, 0.85) : finite(skill.slowFactor, 0.55), 0.1, 1);
+      if (finite(enemy.snare, 0) <= 0 || factor < finite(enemy.snareFactor, 1)) enemy.snareFactor = factor;
+      enemy.snare = Math.max(finite(enemy.snare, 0), duration);
+      hitCapstone(state, combat, actor, skill, enemy);
+    }
+    skillEffect(cluster.center, finite(skill.radius, 46));
+    return true;
+  }
+  if (skill.kind === 'pierce') {
+    const line = piercingTarget(combat, actor, skill);
+    if (!line) return false;
+    const hit = rolledDamage(state, actor, capstoneAmount(actor, skill));
+    const length = distance(actor, line.target) || 1;
+    addProjectile(combat, actor, line.target, {
+      speed: 320,
+      damage: hit.damage,
+      critical: hit.critical,
+      color: definition.accent,
+      kind: skill.id,
+      r: 5,
+      life: 4,
+      pierce: Math.max(1, Math.floor(finite(skill.maxTargets, 3))),
+      capstone: true,
+      damageCap: skill.damageCap,
+      bossDamageMultiplier: skill.bossDamageMultiplier,
+      bossHpFraction: skill.bossHpFraction,
+    });
+    skillEffect(actor, 14, {
+      dirX: (line.target.x - actor.x) / length,
+      dirY: (line.target.y - actor.y) / length,
+    });
+    return true;
+  }
+  if (skill.kind === 'flurry') {
+    const radius = Math.max(1, finite(skill.radius, 42));
+    const nearby = combat.enemies.filter((enemy) => (
+      livingEnemy(enemy) && distance(actor, enemy) <= radius + finite(enemy.r, 0)
+    ));
+    if (nearby.length < Math.max(1, Math.floor(finite(skill.triggerCount, 3)))) return false;
+    actor.invulnerability = Math.max(finite(actor.invulnerability, 0), Math.max(0, finite(skill.invulnerability, 0.35)));
+    for (const enemy of nearby) hitCapstone(state, combat, actor, skill, enemy);
+    skillEffect(actor, radius);
+    return true;
   }
   if (skill.kind === 'aoe') {
     const radius = skill.radius || 30;
@@ -1027,6 +1249,8 @@ function updateParty(state, combat, dt, keys) {
     actor.flash = Math.max(0, actor.flash - dt);
     actor.mark = Math.max(0, actor.mark - dt);
     actor.guard = Math.max(0, actor.guard - dt);
+    actor.bastion = Math.max(0, finite(actor.bastion, 0) - dt);
+    if (actor.bastion <= 0) actor.bastionReduction = 0;
     actor.invulnerability = Math.max(0, actor.invulnerability - dt);
     actor.attackTimer = Math.max(0, actor.attackTimer - dt);
     if (!livingCombatant(actor)) continue;
@@ -1080,6 +1304,9 @@ function updateEnemies(state, combat, dt) {
     enemy.attackTimer = Math.max(0, enemy.attackTimer - dt);
     enemy.flash = Math.max(0, enemy.flash - dt);
     enemy.mark = Math.max(0, enemy.mark - dt);
+    enemy.taunt = Math.max(0, finite(enemy.taunt, 0) - dt);
+    if (enemy.taunt <= 0) enemy.tauntTargetId = null;
+    enemy.snare = Math.max(0, finite(enemy.snare, 0) - dt);
     enemy.cooldowns.zone = Math.max(0, enemy.cooldowns.zone - dt);
     enemy.cooldowns.volley = Math.max(0, enemy.cooldowns.volley - dt);
     enemy.cooldowns.charge = Math.max(0, enemy.cooldowns.charge - dt);
@@ -1087,9 +1314,12 @@ function updateEnemies(state, combat, dt) {
     if (!target) continue;
     const current = distance(enemy, target);
     const color = STORY_DEFS[enemy.variant] ? STORY_DEFS[enemy.variant].color : PALETTE.danger;
+    const movementSpeed = finite(enemy.speed, 0) * (finite(enemy.snare, 0) > 0
+      ? clamp(finite(enemy.snareFactor, 1), 0.1, 1)
+      : 1);
 
     if (enemy.kind === 'boss') {
-      if (current > enemy.range) moveToward(enemy, target.x, target.y, dt, enemy.speed);
+      if (current > enemy.range) moveToward(enemy, target.x, target.y, dt, movementSpeed);
       if (current <= enemy.range && enemy.attackTimer <= 0) {
         hurtCombatant(state, combat, target, enemy.damage);
         enemy.attackTimer = enemy.attackInterval;
@@ -1116,8 +1346,8 @@ function updateEnemies(state, combat, dt) {
         enemy.cooldowns.volley = 4.2 / enemy.attackSpeed;
       }
     } else if (enemy.kind === 'shooter') {
-      if (current > enemy.range * 0.85) moveToward(enemy, target.x, target.y, dt, enemy.speed);
-      else if (current < 68) moveAway(enemy, target.x, target.y, dt, enemy.speed);
+      if (current > enemy.range * 0.85) moveToward(enemy, target.x, target.y, dt, movementSpeed);
+      else if (current < 68) moveAway(enemy, target.x, target.y, dt, movementSpeed);
       if (current <= enemy.range && enemy.attackTimer <= 0) {
         addProjectile(combat, enemy, target, {
           speed: 165 + questDifficulty(combat.quest) * 8,
@@ -1161,7 +1391,7 @@ function updateEnemies(state, combat, dt) {
           cooldowns.endY = clamp(target.y, enemy.r, WORLD.HEIGHT - enemy.r);
           cooldowns.hit = [];
         } else if (current > enemy.range) {
-          moveToward(enemy, target.x, target.y, dt, enemy.speed);
+          moveToward(enemy, target.x, target.y, dt, movementSpeed);
         }
         if (current <= enemy.range && enemy.attackTimer <= 0) {
           hurtCombatant(state, combat, target, enemy.damage);
@@ -1169,7 +1399,7 @@ function updateEnemies(state, combat, dt) {
         }
       }
     } else {
-      if (current > enemy.range) moveToward(enemy, target.x, target.y, dt, enemy.speed);
+      if (current > enemy.range) moveToward(enemy, target.x, target.y, dt, movementSpeed);
       if (current <= enemy.range && enemy.attackTimer <= 0) {
         hurtCombatant(state, combat, target, enemy.damage);
         enemy.attackTimer = 1.05;
@@ -1197,12 +1427,20 @@ function updateProjectiles(state, combat, dt) {
         }
       }
     } else {
+      if (projectile.pierce && !Array.isArray(projectile.hit)) projectile.hit = [];
       for (const enemy of combat.enemies) {
-        if (livingEnemy(enemy) && distance(projectile, enemy) <= projectile.r + enemy.r) {
-          damageEnemy(state, combat, enemy, projectile.damage, projectile.critical);
+        if (!livingEnemy(enemy) || (projectile.hit || []).includes(enemy.id)) continue;
+        if (distance(projectile, enemy) > projectile.r + enemy.r) continue;
+        if (projectile.capstone) hitCapstoneProjectile(state, combat, projectile, enemy);
+        else damageEnemy(state, combat, enemy, projectile.damage, projectile.critical);
+        if (projectile.pierce) {
+          projectile.hit.push(enemy.id);
+          projectile.pierce -= 1;
+          if (projectile.pierce <= 0) projectile.life = 0;
+        } else {
           projectile.life = 0;
-          break;
         }
+        if (projectile.life <= 0) break;
       }
     }
     if (combat.over) return;
@@ -1436,6 +1674,8 @@ export function reviveDebugParty(state) {
     member.flash = 0;
     member.guard = 0;
     member.ward = 0;
+    member.bastion = 0;
+    member.bastionReduction = 0;
   }
   combat.leaderDown = false;
   return true;
@@ -1450,6 +1690,14 @@ export function downDebugLeader(state) {
   leader.down = true;
   leader.guard = 0;
   leader.ward = 0;
+  leader.bastion = 0;
+  leader.bastionReduction = 0;
+  for (const enemy of combat.enemies) {
+    if (enemy.tauntTargetId === leader.id) {
+      enemy.taunt = 0;
+      enemy.tauntTargetId = null;
+    }
+  }
   combat.leaderDown = true;
   addEffect(combat, leader.x, leader.y - 20, 'LEADER DOWN', PALETTE.danger, 1.2);
   return true;
