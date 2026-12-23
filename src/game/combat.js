@@ -909,10 +909,15 @@ function triggerSkill(state, combat, actor, skill) {
       { kind: 'skill', skill: skill.id, radius });
   }
   if (skill.kind === 'aoe') {
-    const target = nearestEnemy(combat, actor, Math.max(actor.range, skill.radius || 30));
-    if (!target) return false;
     const radius = skill.radius || 30;
-    const center = skill.id === 'backstab' ? target : actor;
+    let center = actor;
+    if (skill.id === 'backstab') {
+      const target = nearestEnemy(combat, actor, Math.max(actor.range, radius));
+      if (!target) return false;
+      center = target;
+    } else if (!combat.enemies.some((enemy) => livingEnemy(enemy) && distance(actor, enemy) <= radius + enemy.r)) {
+      return false;
+    }
     for (const enemy of combat.enemies) {
       if (livingEnemy(enemy) && distance(center, enemy) <= radius + enemy.r) {
         const hit = rolledDamage(state, actor, amount);

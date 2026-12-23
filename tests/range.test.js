@@ -221,19 +221,76 @@ test('brute physical charge contact is preserved outside basic melee range', () 
   assert.ok(leader.hp < 1000);
 });
 
-test('Ember Slash keeps its independent fixed radius and no effect.r', () => {
-  const setup = preparePartyAttack('leader', 50, { leaderRangeBonus: true });
-  const { state, combat, actor, target } = setup;
-  assert.equal(actor.range, 57);
-  actor.attackTimer = 999;
-  actor.skillTimers.ember_slash = 0;
-  tick(state, 1 / 60, new Set());
+test('Ember Slash keeps its independent fixed radius and does not waste cooldown outside it', () => {
+  const outOfRange = preparePartyAttack('leader', 50, { leaderRangeBonus: true });
+  assert.equal(outOfRange.actor.range, 57);
+  outOfRange.actor.attackTimer = 999;
+  outOfRange.actor.skillTimers.ember_slash = 0;
+  tick(outOfRange.state, 1 / 60, new Set());
+  assert.equal(outOfRange.actor.skillTimers.ember_slash, 0, 'must not waste cooldown on target outside 38 + 9');
+  assert.equal(outOfRange.target.hp, 1000, 'fixed radius 38 plus target radius 9 must not reach 50');
+  assert.equal(outOfRange.combat.effects.some((entry) => entry.skill === 'ember_slash'), false);
 
-  assert.ok(actor.skillTimers.ember_slash > 0);
-  assert.equal(target.hp, 1000, 'fixed radius 38 plus target radius 9 must not reach 50');
-  const effect = combat.effects.find((entry) => entry.skill === 'ember_slash');
+  const mixed = preparePartyAttack('leader', 40, { leaderRangeBonus: true });
+  const farEnemy = { ...mixed.target, id: 'far-grunt', x: mixed.actor.x + 50, y: mixed.actor.y, hp: 1000, maxHp: 1000 };
+  mixed.combat.enemies.push(farEnemy);
+  mixed.actor.attackTimer = 999;
+  mixed.actor.skillTimers.ember_slash = 0;
+  tick(mixed.state, 1 / 60, new Set());
+  assert.ok(mixed.actor.skillTimers.ember_slash > 0);
+  assert.ok(mixed.target.hp < 1000, 'enemy inside 38 + 9 takes Ember Slash damage');
+  assert.equal(farEnemy.hp, 1000, 'fixed radius 38 must not spill onto enemy at 50 even with range 57');
+  const effect = mixed.combat.effects.find((entry) => entry.skill === 'ember_slash');
   assert.ok(effect);
+  assert.equal(effect.radius, 38);
   assert.equal(Object.prototype.hasOwnProperty.call(effect, 'r'), false);
+});
+
+test('Flame Nova only casts when a living enemy is inside its blast radius', () => {
+  for (const [gap, targetRadius, shouldCast] of [
+    [102.5, 9, false],
+    [58, 9, false],
+    [57, 9, true],
+    [74, 25, false],
+    [73, 25, true],
+  ]) {
+    const { state, combat, actor, target } = preparePartyAttack('arcanist', gap, { targetRadius });
+    actor.level = 3;
+    actor.attackTimer = 999;
+    actor.skillTimers.ember_bolt = 999;
+    actor.skillTimers.flame_nova = 0;
+    tick(state, 1 / 60, new Set());
+    assert.equal(actor.skillTimers.flame_nova > 0, shouldCast, `gap=${gap}, r=${targetRadius}`);
+    assert.equal(target.hp < 1000, shouldCast, `damage gap=${gap}, r=${targetRadius}`);
+    assert.equal(combat.effects.some((entry) => entry.skill === 'flame_nova'), shouldCast);
+  }
+});
+
+test('Shield Bash only casts inside its radius and Backstab stays target-centered', () => {
+  const bashMiss = preparePartyAttack('vanguard', 41);
+  assert.equal(bashMiss.actor.range, 42);
+  bashMiss.actor.attackTimer = 999;
+  bashMiss.actor.skillTimers.shield_bash = 0;
+  tick(bashMiss.state, 1 / 60, new Set());
+  assert.equal(bashMiss.actor.skillTimers.shield_bash, 0);
+  assert.equal(bashMiss.target.hp, 1000);
+
+  const bashHit = preparePartyAttack('vanguard', 39);
+  bashHit.actor.attackTimer = 999;
+  bashHit.actor.skillTimers.shield_bash = 0;
+  tick(bashHit.state, 1 / 60, new Set());
+  assert.ok(bashHit.actor.skillTimers.shield_bash > 0);
+  assert.ok(bashHit.target.hp < 1000);
+
+  const backstab = preparePartyAttack('rogue', 30);
+  const splash = { ...backstab.target, id: 'splash-grunt', x: backstab.target.x + 25, y: backstab.target.y, hp: 1000, maxHp: 1000 };
+  backstab.combat.enemies.push(splash);
+  backstab.actor.attackTimer = 999;
+  backstab.actor.skillTimers.backstab = 0;
+  tick(backstab.state, 1 / 60, new Set());
+  assert.ok(backstab.actor.skillTimers.backstab > 0);
+  assert.ok(backstab.target.hp < 1000);
+  assert.ok(splash.hp < 1000, 'target-centered Backstab should splash around the target');
 });
 
 test('range changes preserve scene assignment and exact reward behavior', () => {
