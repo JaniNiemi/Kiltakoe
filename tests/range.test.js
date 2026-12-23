@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { createRun, act, tick } from '../src/game/engine.js';
 import { generateQuest, selectQuestScene, rollQuestReward } from '../src/game/generator.js';
-import { CLASS_DEFS, createEmptyEquipment } from '../src/game/config.js';
+import { BRUTE_CHARGE, CLASS_DEFS, createEmptyEquipment } from '../src/game/config.js';
 
 const EPSILON = 0.01;
 
@@ -137,8 +137,6 @@ function prepareEnemyAttack(kind, distance) {
   enemy.cooldowns.charge = 999;
   enemy.cooldowns.windup = 0;
   enemy.cooldowns.chargeTime = 0;
-  enemy.cooldowns.dirX = 0;
-  enemy.cooldowns.dirY = 0;
   return { state, combat, enemy, leader };
 }
 
@@ -217,9 +215,7 @@ test('brute physical charge contact is preserved outside basic melee range', () 
   assert.ok(enemy.r + leader.r > enemy.range);
   enemy.x = leader.x + enemy.r + leader.r;
   enemy.y = leader.y;
-  enemy.cooldowns.chargeTime = 0.1;
-  enemy.cooldowns.dirX = 0;
-  enemy.cooldowns.dirY = 0;
+  Object.assign(enemy.cooldowns, { chargeTime: 0.1, endX: enemy.x, endY: enemy.y, hit: [] });
   enemy.attackTimer = 0;
   tick(state, 1 / 60, new Set());
   assert.ok(leader.hp < 1000);
@@ -294,5 +290,49 @@ test('melee and projectile critical hits show the rolled damage once and leave a
     assert.equal(combat.kills, 1);
     tick(state, 0.65);
     assert.equal(combat.effects.length, 0);
+  }
+});
+
+test('brute locks the reachable endpoint, never blasts a remote or dodging target', () => {
+  for (const [gap, dodge, edge] of [[97, false, false], [96, false, false], [96, true, false], [75, false, true]]) {
+    const { state, combat, enemy, leader } = prepareEnemyAttack('brute', gap);
+    leader.r = 11;
+    if (edge) {
+      leader.x = leader.r;
+      enemy.x = leader.x + gap;
+    }
+    enemy.cooldowns.charge = 0;
+    const advance = () => tick(state, 1 / 60, new Set());
+    advance();
+    const cd = enemy.cooldowns;
+    assert.equal(combat.zones.length, 0);
+    if (gap > BRUTE_CHARGE.maxDistance) {
+      assert.equal(cd.windup, 0);
+      continue;
+    }
+    assert.equal(cd.windup, BRUTE_CHARGE.windup);
+    assert.equal(cd.endX, edge ? enemy.r : leader.x);
+    assert.equal(cd.endY, leader.y);
+    if (dodge) leader.y += 60;
+    for (let i = 0; i < 60 && cd.windup > 0; i++) advance();
+    assert.equal(leader.hp, 1000);
+    assert.equal(cd.chargeTime, BRUTE_CHARGE.duration);
+    for (let i = 0; i < 30 && cd.chargeTime > 0; i++) advance();
+    assert.equal(enemy.x, cd.endX);
+    assert.equal(enemy.y, cd.endY);
+    assert.equal(cd.hit.length, dodge ? 0 : 1);
+    assert.equal(leader.hp < 1000, !dodge);
+  }
+});
+
+test('brute landing damage includes exactly the warned radius plus actor radius', () => {
+  for (const offset of [0, 0.1]) {
+    const { state, enemy, leader } = prepareEnemyAttack('brute', 90);
+    leader.r = 11;
+    enemy.cooldowns.charge = 0;
+    tick(state, 1 / 60, new Set());
+    leader.y += BRUTE_CHARGE.radius + leader.r + offset;
+    for (let i = 0; i < 55; i++) tick(state, 1 / 60, new Set());
+    assert.equal(leader.hp < 1000, offset === 0);
   }
 });

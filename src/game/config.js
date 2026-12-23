@@ -1,6 +1,6 @@
 export const WORLD = Object.freeze({ WIDTH: 480, HEIGHT: 270, TILE: 16 });
 
-export const BRUTE_CHARGE = Object.freeze({ duration: 0.32, speedFactor: 4.2 });
+export const BRUTE_CHARGE = Object.freeze({ duration: 0.32, maxDistance: 96, windup: 0.55, radius: 24 });
 
 export const PARTY_HIT_SECONDS = 0.16;
 

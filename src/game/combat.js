@@ -290,8 +290,9 @@ function spawnEnemy(state, combat, kind, position) {
       charge: kind === 'brute' ? randomFloat(state.rng, 1.2, 2.4) : 0,
       windup: 0,
       chargeTime: 0,
-      dirX: 0,
-      dirY: 0,
+      endX: 0,
+      endY: 0,
+      hit: [],
     },
     flash: 0,
     mark: 0,
@@ -1103,21 +1104,30 @@ function updateEnemies(state, combat, dt) {
         cooldowns.windup -= dt;
         if (cooldowns.windup <= 0) cooldowns.chargeTime = BRUTE_CHARGE.duration;
       } else if (cooldowns.chargeTime > 0) {
-        cooldowns.chargeTime -= dt;
-        enemy.x += cooldowns.dirX * enemy.speed * BRUTE_CHARGE.speedFactor * dt;
-        enemy.y += cooldowns.dirY * enemy.speed * BRUTE_CHARGE.speedFactor * dt;
-        clampToWorld(enemy);
-        if (distance(enemy, target) <= enemy.r + target.r + 5 && enemy.attackTimer <= 0) {
-          hurtCombatant(state, combat, target, enemy.damage * 1.25);
+        const step = Math.min(1, dt / cooldowns.chargeTime);
+        enemy.x += (cooldowns.endX - enemy.x) * step;
+        enemy.y += (cooldowns.endY - enemy.y) * step;
+        cooldowns.chargeTime = Math.max(0, cooldowns.chargeTime - dt);
+        const arrived = cooldowns.chargeTime === 0;
+        const radius = arrived ? BRUTE_CHARGE.radius : enemy.r;
+        for (const ally of combat.party) {
+          if (!livingCombatant(ally) || cooldowns.hit.includes(ally.id)) continue;
+          if (distance(enemy, ally) <= radius + ally.r) {
+            hurtCombatant(state, combat, ally, enemy.damage * 1.25);
+            cooldowns.hit.push(ally.id);
+          }
+        }
+        if (arrived) {
           enemy.attackTimer = 0.8;
+          addEffect(combat, enemy.x, enemy.y, '', PALETTE.danger, 0.22, { kind: 'burst' });
         }
       } else {
-        if (cooldowns.charge <= 0 && current > 55 && current < 230) {
-          cooldowns.windup = 0.55;
+        if (cooldowns.charge <= 0 && current > 55 && current <= BRUTE_CHARGE.maxDistance) {
+          cooldowns.windup = BRUTE_CHARGE.windup;
           cooldowns.charge = 4;
-          cooldowns.dirX = (target.x - enemy.x) / (current || 1);
-          cooldowns.dirY = (target.y - enemy.y) / (current || 1);
-          addZone(combat, target.x, target.y, 30, 0.55, enemy.damage * 0.75, true);
+          cooldowns.endX = clamp(target.x, enemy.r, WORLD.WIDTH - enemy.r);
+          cooldowns.endY = clamp(target.y, enemy.r, WORLD.HEIGHT - enemy.r);
+          cooldowns.hit = [];
         } else if (current > enemy.range) {
           moveToward(enemy, target.x, target.y, dt, enemy.speed);
         }

@@ -390,7 +390,7 @@ test('number budget favors party health and critical hits and suppresses overlap
 
 test('charge warning follows the locked direction and shots draw over effects', () => {
   const enemy = { kind: 'brute', x: 120, y: 130, r: 13, hp: 100, maxHp: 100, speed: 34,
-    cooldowns: { windup: 0.4, dirX: 1, dirY: 0 } };
+    cooldowns: { windup: 0.4, endX: 205, endY: 130 } };
   const state = makeCombat('forest', { enemies: [enemy],
     projectiles: [makeProjectile('hostile_shot', { hostile: true, x: 150, y: 130 })] });
   const { calls } = renderSignature(state);

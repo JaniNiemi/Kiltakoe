@@ -1360,11 +1360,18 @@ function drawWarnings(ctx, combat) {
   for (const enemy of combat.enemies || []) {
     const cd = enemy.cooldowns;
     if (!cd) continue;
-    if (cd.windup > 0) {
-      const length = enemy.speed * BRUTE_CHARGE.speedFactor * BRUTE_CHARGE.duration;
+    if (cd.windup > 0 || cd.chargeTime > 0) {
+      const dx = cd.endX - enemy.x;
+      const dy = cd.endY - enemy.y;
+      const length = Math.hypot(dx, dy);
+      pixelRing(ctx, cd.endX, cd.endY, BRUTE_CHARGE.radius, PALETTE.danger, 0.9, 2);
       for (let d = enemy.r; d < length; d += 7) {
-        const x = enemy.x + cd.dirX * d;
-        const y = enemy.y + cd.dirY * d;
+        const x = enemy.x + dx * d / length;
+        const y = enemy.y + dy * d / length;
+        const edgeX = dy * enemy.r / length;
+        const edgeY = dx * enemy.r / length;
+        rect(ctx, x + edgeX, y - edgeY, 2, 2, PALETTE.danger, 0.65);
+        rect(ctx, x - edgeX, y + edgeY, 2, 2, PALETTE.danger, 0.65);
         rect(ctx, x - 2, y - 2, 5, 5, PALETTE.ink, 0.8);
         rect(ctx, x - 1, y - 1, 3, 3, cd.windup < 0.16 ? '#fff4d6' : PALETTE.danger);
       }
