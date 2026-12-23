@@ -113,10 +113,10 @@ export const CLASS_DEFS = Object.freeze({
       { id: 'mend', name: 'Mend', unlockLevel: 1, cooldown: 6, kind: 'heal', power: 0.9,
         description: 'Heal the lowest-health living ally in range every 6s.' },
       { id: 'sanctuary', name: 'Sanctuary', unlockLevel: 3, cooldown: 16, kind: 'healAll', power: 0.65, threshold: 0.55,
-        description: 'When any living ally is at 55% HP or less, heal all living allies. Cooldown 16s.' },
+        description: 'Emergency heal when any living ally is at 55% HP or less; heal all living allies. Cooldown 16s.' },
       { id: 'chain_mend', name: 'Chain Mend', unlockLevel: 5, cooldown: 12, kind: 'chainHeal', power: 0.8,
-        radius: 64, threshold: 0.55, minTargets: 2, maxTargets: 3, falloff: 0.65, maxHeal: 20, skillPowerCap: 1.6,
-        description: 'When 2+ living allies are below 55% HP, chain capped healing through up to 3 wounded allies within 64 px. Each jump heals 65% as much; no revival or overheal. Cooldown 12s.' },
+        radius: 64, threshold: 0.72, minTargets: 2, maxTargets: 3, falloff: 0.65, maxHeal: 20, skillPowerCap: 1.6,
+        description: 'When 2+ living allies are below 72% HP, chain capped healing through up to 3 wounded allies within 64 px. Each jump heals 65% as much; no revival or overheal. Sanctuary remains the 55% emergency heal. Cooldown 12s.' },
     ],
   },
   arcanist: {
