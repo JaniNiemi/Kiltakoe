@@ -1596,6 +1596,8 @@ function drawWarnings(ctx, combat) {
       const dx = cd.endX - enemy.x;
       const dy = cd.endY - enemy.y;
       const length = Math.hypot(dx, dy);
+      pixelDisc(ctx, cd.endX, cd.endY, BRUTE_CHARGE.radius, PALETTE.danger, 0.14);
+      pixelRing(ctx, cd.endX, cd.endY, BRUTE_CHARGE.radius + 1, PALETTE.ink, 0.75, 1);
       pixelRing(ctx, cd.endX, cd.endY, BRUTE_CHARGE.radius, PALETTE.danger, 0.9, 2);
       for (let d = enemy.r; d < length; d += 7) {
         const x = enemy.x + dx * d / length;

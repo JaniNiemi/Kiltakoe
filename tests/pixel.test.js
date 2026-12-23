@@ -621,3 +621,15 @@ test('cached rendering matches uncached pixel output for arena, ring, sprites, p
   cachedRenderer.destroy();
   uncachedRenderer.destroy();
 });
+
+test('brute landing telegraph draws a crisp disk and ring at the exact BRUTE_CHARGE radius', () => {
+  const enemy = {
+    kind: 'brute', x: 120, y: 130, r: 13, hp: 100, maxHp: 100, speed: 34,
+    cooldowns: { windup: 0.4, endX: 205, endY: 130 },
+  };
+  const { calls } = renderSignature(makeCombat('forest', { enemies: [enemy] }), 0);
+  const disk = calls.find((c) => c.color === PALETTE.danger && Math.abs(c.alpha - 0.14) < 1e-9 && c.x === 205 - BRUTE_CHARGE.radius && c.y === 130);
+  const outerInk = calls.find((c) => c.color === PALETTE.ink && Math.abs(c.alpha - 0.75) < 1e-9 && c.x === 205 - (BRUTE_CHARGE.radius + 1));
+  const ring = calls.find((c) => c.color === PALETTE.danger && Math.abs(c.alpha - 0.9) < 1e-9 && c.x === 205 - BRUTE_CHARGE.radius && c.y === 130);
+  assert.ok(disk && outerInk && ring, 'landing telegraph must draw filled disk, ink outline, and exact-radius danger ring');
+});

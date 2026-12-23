@@ -382,16 +382,51 @@ test('brute locks the reachable endpoint, never blasts a remote or dodging targe
   }
 });
 
-test('brute landing damage includes exactly the warned radius plus actor radius', () => {
-  for (const offset of [0, 0.1]) {
+test('brute landing damage matches the exact warned landing radius', () => {
+  for (const offset of [0, 0.1, 11]) {
     const { state, enemy, leader } = prepareEnemyAttack('brute', 90);
     leader.r = 11;
     enemy.cooldowns.charge = 0;
     tick(state, 1 / 60, new Set());
-    leader.y += BRUTE_CHARGE.radius + leader.r + offset;
+    leader.y += BRUTE_CHARGE.radius + offset;
     for (let i = 0; i < 55; i++) tick(state, 1 / 60, new Set());
-    assert.equal(leader.hp < 1000, offset === 0);
+    assert.equal(leader.hp < 1000, offset === 0, `offset=${offset}`);
   }
+});
+
+test('brute charge travels locked line, hits once per target, and allows clean edge dodge', () => {
+  const oneHit = prepareEnemyAttack('brute', 90);
+  oneHit.leader.r = 11;
+  oneHit.leader.armor = 0;
+  oneHit.enemy.cooldowns.charge = 0;
+  const startX = oneHit.enemy.x;
+  const startY = oneHit.enemy.y;
+  tick(oneHit.state, 1 / 60, new Set());
+  const { endX, endY } = oneHit.enemy.cooldowns;
+  const expectedDamage = oneHit.enemy.damage * 1.25;
+  for (let i = 0; i < 60 && oneHit.enemy.cooldowns.windup > 0; i++) tick(oneHit.state, 1 / 60, new Set());
+  // Walk right through body contact during travel and stop inside landing disk
+  for (let i = 0; i < 40 && oneHit.enemy.cooldowns.chargeTime > 0; i++) {
+    tick(oneHit.state, 1 / 60, new Set());
+    const dx = endX - startX;
+    const dy = endY - startY;
+    const len = Math.hypot(dx, dy) || 1;
+    const cross = Math.abs((oneHit.enemy.x - startX) * dy - (oneHit.enemy.y - startY) * dx) / len;
+    assert.ok(cross < 0.01, 'brute must remain on locked line');
+  }
+  assert.equal(oneHit.enemy.x, endX);
+  assert.equal(oneHit.enemy.y, endY);
+  assert.equal(oneHit.enemy.cooldowns.hit.length, 1);
+  assert.equal(1000 - oneHit.leader.hp, expectedDamage, 'body contact plus landing must deal only one charge hit');
+
+  const dodged = prepareEnemyAttack('brute', 90);
+  dodged.leader.r = 11;
+  dodged.enemy.cooldowns.charge = 0;
+  tick(dodged.state, 1 / 60, new Set());
+  dodged.leader.y += BRUTE_CHARGE.radius + 1;
+  for (let i = 0; i < 60; i++) tick(dodged.state, 1 / 60, new Set());
+  assert.equal(dodged.leader.hp, 1000, 'dodging 1px outside the 24px landing circle must escape');
+  assert.equal(dodged.enemy.cooldowns.hit.length, 0);
 });
 
 test('leader unlocks one working automatic skill per character level', () => {

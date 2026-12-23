@@ -1141,10 +1141,10 @@ function updateEnemies(state, combat, dt) {
         enemy.y += (cooldowns.endY - enemy.y) * step;
         cooldowns.chargeTime = Math.max(0, cooldowns.chargeTime - dt);
         const arrived = cooldowns.chargeTime === 0;
-        const radius = arrived ? BRUTE_CHARGE.radius : enemy.r;
         for (const ally of combat.party) {
           if (!livingCombatant(ally) || cooldowns.hit.includes(ally.id)) continue;
-          if (distance(enemy, ally) <= radius + ally.r) {
+          const hitRange = arrived ? BRUTE_CHARGE.radius : enemy.r + ally.r;
+          if (distance(enemy, ally) <= hitRange) {
             hurtCombatant(state, combat, ally, enemy.damage * 1.25);
             cooldowns.hit.push(ally.id);
           }
