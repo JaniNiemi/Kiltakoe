@@ -1,3 +1,4 @@
+import { paintCourt } from './court.js';
 import { WORLD, BRUTE_CHARGE, PARTY_HIT_SECONDS, CLASS_DEFS, STORY_DEFS, PALETTE } from '../game/config.js';
 import {
   SCENE_ART,
@@ -1147,6 +1148,7 @@ function drawStaticScene(ctx, scene, sceneId) {
     rect(ctx, WIDTH - inset, 0, inset, HEIGHT, shade, 0.13);
   }
   drawLandmarks(ctx, scene, sceneId);
+  paintCourt(ctx, sceneId, rect);
 }
 
 function drawSceneBorder(ctx, scene) {
