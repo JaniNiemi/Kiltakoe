@@ -429,11 +429,12 @@ function addProjectile(combat, source, target, options) {
   const dy = target.y - source.y;
   const length = Math.hypot(dx, dy) || 1;
   const speed = options.speed || 240;
+  const geometry = options.pierceGeometry;
   combat.projectiles.push({
     x: source.x,
     y: source.y,
-    vx: dx / length * speed,
-    vy: dy / length * speed,
+    vx: geometry ? geometry.dirX * speed : dx / length * speed,
+    vy: geometry ? geometry.dirY * speed : dy / length * speed,
     r: options.r || 4,
     damage: options.damage || 0,
     critical: Boolean(options.critical),
@@ -448,6 +449,7 @@ function addProjectile(combat, source, target, options) {
       damageCap: Number.isFinite(options.damageCap) ? options.damageCap : Infinity,
       bossDamageMultiplier: Number.isFinite(options.bossDamageMultiplier) ? options.bossDamageMultiplier : 1,
       bossHpFraction: Number.isFinite(options.bossHpFraction) ? options.bossHpFraction : 1,
+      ...(geometry ? { pierceGeometry: geometry, traveled: 0 } : {}),
     } : {}),
   });
 }
@@ -980,30 +982,48 @@ function clusteredTarget(combat, actor, skill) {
   return best;
 }
 
+const PIERCING_EPSILON = 1e-8;
+
+function piercingShotGeometry(actor, target, skill) {
+  const dx = target.x - actor.x;
+  const dy = target.y - actor.y;
+  const length = Math.hypot(dx, dy);
+  if (length <= 0.0001) return null;
+  return {
+    originX: actor.x,
+    originY: actor.y,
+    dirX: dx / length,
+    dirY: dy / length,
+    range: Math.max(1, finite(skill.castRange, 170)),
+    halfWidth: Math.max(0, finite(skill.lineWidth, 6)),
+  };
+}
+
+function piercingShotOffset(geometry, x, y) {
+  const offsetX = x - geometry.originX;
+  const offsetY = y - geometry.originY;
+  return {
+    along: offsetX * geometry.dirX + offsetY * geometry.dirY,
+    across: Math.abs(offsetX * geometry.dirY - offsetY * geometry.dirX),
+  };
+}
+
 function piercingTarget(combat, actor, skill) {
-  const castRange = Math.max(1, finite(skill.castRange, 170));
-  const lineWidth = Math.max(0, finite(skill.lineWidth, 6));
   const required = Math.max(2, Math.floor(finite(skill.minTargets, 2)));
   const candidates = combat.enemies
-    .filter((enemy) => livingEnemy(enemy) && finite(enemy.mark, 0) > 0 && distance(actor, enemy) <= castRange)
-    .sort((a, b) => distance(actor, a) - distance(actor, b));
-  for (const target of candidates) {
-    const dx = target.x - actor.x;
-    const dy = target.y - actor.y;
-    const length = Math.hypot(dx, dy);
-    if (length <= 0.0001) continue;
-    const nx = dx / length;
-    const ny = dy / length;
+    .filter((enemy) => livingEnemy(enemy) && finite(enemy.mark, 0) > 0)
+    .map((enemy) => ({ enemy, geometry: piercingShotGeometry(actor, enemy, skill) }))
+    .filter((candidate) => candidate.geometry
+      && piercingShotOffset(candidate.geometry, candidate.enemy.x, candidate.enemy.y).along <= candidate.geometry.range + PIERCING_EPSILON)
+    .sort((a, b) => distance(actor, a.enemy) - distance(actor, b.enemy));
+  for (const { enemy: target, geometry } of candidates) {
     const lined = combat.enemies.filter((enemy) => {
       if (!livingEnemy(enemy)) return false;
-      const offsetX = enemy.x - actor.x;
-      const offsetY = enemy.y - actor.y;
-      const projection = offsetX * nx + offsetY * ny;
-      if (projection <= 0 || projection > castRange) return false;
-      const perpendicular = Math.abs(offsetX * ny - offsetY * nx);
-      return perpendicular <= lineWidth + finite(enemy.r, 0);
+      const offset = piercingShotOffset(geometry, enemy.x, enemy.y);
+      if (offset.along <= 0 || offset.along > geometry.range + PIERCING_EPSILON) return false;
+      return offset.across <= geometry.halfWidth + finite(enemy.r, 0) + PIERCING_EPSILON;
     });
-    if (lined.length >= required) return { target, targets: lined };
+    if (lined.length >= required) return { target, targets: lined, geometry };
   }
   return null;
 }
@@ -1098,7 +1118,7 @@ function triggerSkill(state, combat, actor, skill) {
     const line = piercingTarget(combat, actor, skill);
     if (!line) return false;
     const hit = rolledDamage(state, actor, capstoneAmount(actor, skill));
-    const length = distance(actor, line.target) || 1;
+    const geometry = line.geometry;
     addProjectile(combat, actor, line.target, {
       speed: 320,
       damage: hit.damage,
@@ -1112,10 +1132,11 @@ function triggerSkill(state, combat, actor, skill) {
       damageCap: skill.damageCap,
       bossDamageMultiplier: skill.bossDamageMultiplier,
       bossHpFraction: skill.bossHpFraction,
+      pierceGeometry: geometry,
     });
     skillEffect(actor, 14, {
-      dirX: (line.target.x - actor.x) / length,
-      dirY: (line.target.y - actor.y) / length,
+      dirX: geometry.dirX,
+      dirY: geometry.dirY,
     });
     return true;
   }
@@ -1409,8 +1430,57 @@ function updateEnemies(state, combat, dt) {
   }
 }
 
+function updatePiercingShotProjectile(state, combat, projectile, dt) {
+  const geometry = projectile.pierceGeometry;
+  const speed = Math.hypot(projectile.vx, projectile.vy);
+  const step = Math.max(0, speed * dt);
+  const traveled = finite(projectile.traveled, 0);
+  const remaining = Math.max(0, geometry.range - traveled);
+  const travel = Math.min(step, remaining);
+  const nextTraveled = travel === remaining ? geometry.range : traveled + travel;
+  projectile.traveled = nextTraveled;
+  projectile.x = geometry.originX + geometry.dirX * nextTraveled;
+  projectile.y = geometry.originY + geometry.dirY * nextTraveled;
+  projectile.life -= dt;
+  if (projectile.life <= 0 || projectile.x < -40 || projectile.x > WORLD.WIDTH + 40 || projectile.y < -40 || projectile.y > WORLD.HEIGHT + 40) {
+    projectile.life = 0;
+    return;
+  }
+
+  const startAlong = traveled;
+  const endAlong = projectile.traveled;
+  const firstAlong = Math.min(startAlong, endAlong);
+  const lastAlong = Math.max(startAlong, endAlong);
+  const hits = [];
+  if (!Array.isArray(projectile.hit)) projectile.hit = [];
+  for (const enemy of combat.enemies) {
+    if (!livingEnemy(enemy) || projectile.hit.includes(enemy.id)) continue;
+    const offset = piercingShotOffset(geometry, enemy.x, enemy.y);
+    if (offset.along <= 0 || offset.along > geometry.range + PIERCING_EPSILON) continue;
+    if (offset.across > geometry.halfWidth + finite(enemy.r, 0) + PIERCING_EPSILON) continue;
+    if (offset.along < firstAlong - PIERCING_EPSILON || offset.along > lastAlong + PIERCING_EPSILON) continue;
+    hits.push({ enemy, along: offset.along });
+  }
+  hits.sort((a, b) => a.along - b.along);
+  for (const hit of hits) {
+    hitCapstoneProjectile(state, combat, projectile, hit.enemy);
+    projectile.hit.push(hit.enemy.id);
+    projectile.pierce -= 1;
+    if (projectile.pierce <= 0) {
+      projectile.life = 0;
+      break;
+    }
+  }
+  if (projectile.traveled >= geometry.range) projectile.life = 0;
+}
+
 function updateProjectiles(state, combat, dt) {
   for (const projectile of combat.projectiles) {
+    if (projectile.pierceGeometry) {
+      updatePiercingShotProjectile(state, combat, projectile, dt);
+      if (combat.over) return;
+      continue;
+    }
     projectile.x += projectile.vx * dt;
     projectile.y += projectile.vy * dt;
     projectile.life -= dt;

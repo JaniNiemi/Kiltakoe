@@ -239,6 +239,59 @@ test('Star Snare requires a cluster, caps damage, and gives bosses shorter weake
   assert.ok(combat.effects.some((entry) => entry.skill === 'star_snare'));
 });
 
+test('Piercing Shot sweeps the shared line and stops at its projected range', () => {
+  const setup = fixture('ranger');
+  const { combat, leader, actor } = setup;
+  primeCapstone(setup, 'piercing_shot');
+  Object.assign(leader, { x: 130, y: 135 });
+  Object.assign(actor, { x: 150, y: 135, damage: 20, skillPower: 1, crit: 0 });
+  const first = makeEnemy('first', 190, 135);
+  const second = makeEnemy('second', 320, 149);
+  const third = makeEnemy('third', 365, 135);
+  const behind = makeEnemy('behind', 140, 135);
+  Object.assign(first, { hp: 200, maxHp: 200 });
+  Object.assign(second, { r: 8, hp: 200, maxHp: 200 });
+  Object.assign(third, { hp: 200, maxHp: 200 });
+  Object.assign(behind, { hp: 200, maxHp: 200 });
+  first.mark = 4;
+  combat.enemies = [third, behind, second, first];
+
+  step(setup);
+  const projectile = combat.projectiles[0];
+  assert.ok(projectile);
+  for (let index = 0; index < 40 && projectile.life > 0; index += 1) step(setup);
+
+  assert.deepEqual(projectile.hit, ['first', 'second']);
+  assert.ok(first.hp < 200);
+  assert.ok(second.hp < 200);
+  assert.equal(third.hp, 200, 'a center beyond 170px must not be hit');
+  assert.equal(behind.hp, 200, 'a center behind the caster must not be hit');
+});
+
+test('Piercing Shot orders simultaneous swept hits nearest first', () => {
+  const setup = fixture('ranger');
+  const { combat, leader, actor } = setup;
+  primeCapstone(setup, 'piercing_shot');
+  Object.assign(leader, { x: 130, y: 135 });
+  Object.assign(actor, { x: 150, y: 135, damage: 20, skillPower: 1, crit: 0 });
+  const first = makeEnemy('first', 190, 135);
+  const second = makeEnemy('second', 192, 135);
+  const third = makeEnemy('third', 194, 135);
+  const fourth = makeEnemy('fourth', 196, 135);
+  [first, second, third, fourth].forEach((enemy) => Object.assign(enemy, { hp: 200, maxHp: 200 }));
+  first.mark = 4;
+  combat.enemies = [fourth, third, second, first];
+
+  step(setup);
+  const projectile = combat.projectiles[0];
+  assert.ok(projectile);
+  projectile.vx = 3200;
+  step(setup);
+
+  assert.deepEqual(projectile.hit, ['first', 'second', 'third']);
+  assert.equal(fourth.hp, 200);
+});
+
 test('Piercing Shot needs Hunter’s Mark and a line, hits at most three, and caps boss damage', () => {
   const setup = fixture('ranger');
   const { combat, leader, actor } = setup;
@@ -273,6 +326,44 @@ test('Piercing Shot needs Hunter’s Mark and a line, hits at most three, and ca
   assert.equal(second.hp, 964);
   assert.equal(boss.hp, 188, 'the boss takes at most 6% of max HP from the piercing hit');
   assert.equal(fourth.hp, 1000, 'the fourth lined-up enemy is outside the three-target limit');
+});
+
+test('Piercing Shot hits exact diagonal range and width boundaries but not 0.01px beyond', () => {
+  const setup = fixture('ranger');
+  const { combat, leader, actor } = setup;
+  primeCapstone(setup, 'piercing_shot');
+  Object.assign(leader, { x: 130, y: 135 });
+  Object.assign(actor, { x: 150, y: 135, damage: 20, skillPower: 1, crit: 0 });
+  const angle = -0.5;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const place = (enemy, along, across) => {
+    Object.assign(enemy, {
+      x: actor.x + along * cos - across * sin,
+      y: actor.y + along * sin + across * cos,
+    });
+  };
+  const first = makeEnemy('first', 0, 0);
+  const tangent = makeEnemy('tangent', 0, 0);
+  const beyond = makeEnemy('beyond', 0, 0);
+  place(first, 40, 0);
+  place(tangent, 170, 14);
+  place(beyond, 170.01, 0);
+  Object.assign(first, { hp: 200, maxHp: 200 });
+  Object.assign(tangent, { r: 8, hp: 200, maxHp: 200 });
+  Object.assign(beyond, { hp: 200, maxHp: 200 });
+  first.mark = 4;
+  combat.enemies = [beyond, tangent, first];
+
+  step(setup);
+  const projectile = combat.projectiles[0];
+  assert.ok(projectile);
+  for (let index = 0; index < 40 && projectile.life > 0; index += 1) step(setup);
+
+  assert.deepEqual(projectile.hit, ['first', 'tangent']);
+  assert.ok(first.hp < 200);
+  assert.ok(tangent.hp < 200, 'an exact diagonal range and width boundary still hits');
+  assert.equal(beyond.hp, 200, 'a center 0.01px beyond the 170px range must not be hit');
 });
 
 test('Knife Fan waits for three surrounders, caps each hit, and grants brief invulnerability', () => {

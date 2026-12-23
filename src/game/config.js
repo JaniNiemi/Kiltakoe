@@ -149,7 +149,7 @@ export const CLASS_DEFS = Object.freeze({
       { id: 'piercing_shot', name: 'Piercing Shot', unlockLevel: 5, cooldown: 10, kind: 'pierce', power: 1.15,
         castRange: 170, lineWidth: 6, minTargets: 2, maxTargets: 3, damageCap: 36,
         bossDamageMultiplier: 0.45, bossHpFraction: 0.06, skillPowerCap: 1.6,
-        description: "With Hunter's Mark on a target lined up with another enemy, fire through up to 3 enemies. Damage is capped; bosses take reduced damage. Cooldown 10s." },
+        description: "With Hunter's Mark on a target lined up with another enemy, fire through up to 3 enemies along a 170px line with a 6px half-width plus enemy radius. Damage is capped; bosses take reduced damage. Cooldown 10s." },
     ],
   },
   rogue: {
