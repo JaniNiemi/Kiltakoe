@@ -1,7 +1,8 @@
 <script setup>
 import PixelArt from './PixelArt.vue';
-import { computed } from 'vue';
-import { PERIL, getQuestline, perilConsequenceFor } from '../game/config.js';
+import { computed, onMounted, ref } from 'vue';
+import { paintValley } from '../render/title-scene.js';
+import { WORLD, PERIL, getQuestline, perilConsequenceFor } from '../game/config.js';
 
 const props = defineProps({
   state: { type: Object, required: true },
@@ -9,6 +10,9 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['continue', 'newRun']);
+const backdrop = ref(null);
+onMounted(() => paintValley(backdrop.value.getContext('2d')));
+
 const reward = computed(() => props.state.lastReward || {});
 const rewardDetails = computed(() => reward.value.details || reward.value);
 const leaderDowned = computed(() => Boolean(reward.value.leaderDowned));
@@ -73,6 +77,7 @@ function signed(value) {
 </script>
 
 <template>
+  <canvas ref="backdrop" :width="WORLD.WIDTH" :height="WORLD.HEIGHT" class="ending-landscape" aria-hidden="true" />
   <section class="result-shell pixel-panel" :class="[phase, { 'kingdom-falls': isKingdomFalls, hero: isVictory }]" :aria-labelledby="`${phase}-title`">
     <PixelArt :icon="resultIcon" class="result-icon" />
     <h2 :id="`${phase}-title`">{{ title }}</h2>
@@ -95,7 +100,7 @@ function signed(value) {
         </details>
         <template v-if="playerLevelChange"> Party level {{ playerLevelChange.from }} to {{ playerLevelChange.to }}!</template>
         <template v-if="partyCapChange"> Party cap {{ partyCapChange.from }} to {{ partyCapChange.to }}.</template>
-        <div v-if="characterLevelUps.length">
+        <div v-if="characterLevelUps.length" class="level-gains">
           <span v-for="change in characterLevelUps" :key="change.actorId">{{ change.name }} Lv {{ change.from }} → {{ change.to }} </span>
         </div>
       </div>

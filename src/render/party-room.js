@@ -145,6 +145,16 @@ export function paintTable(ctx, party, frame) {
     box(x, 35, 6, 5, ink);
     box(x + 1, 35, 2, 4, oak);
   }
+  for (let x = 25; x < 115; x += 12) {
+    box(x, 31, 7, 1, oak);
+    box(x + 4, 32, 6, 1, '#ca7044');
+    box(x, 34, 1, 1, gold);
+  }
+  for (const x of [25, 115]) {
+    box(x, 31, 3, 4, '#643340');
+    box(x, 31, 3, 1, gold);
+    box(x + 1, 33, 1, 1, light);
+  }
   box(61, 30, 18, 3, '#dba35d');
   box(63, 30, 14, 1, '#ffe4a0');
   box(67, 31, 5, 1, '#a45638');

@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CLASS_DEFS, ITEM_SLOT_TYPES, STORY_DEFS } from '../src/game/config.js';
 import { GUILD_ICONS, paintStory } from '../src/render/guild-art.js';
-import { paintTavernLife } from '../src/render/tavern.js';
+import { paintFirelight } from '../src/render/tavern.js';
 import { paintCamp, paintValley } from '../src/render/title-scene.js';
-import { paintRoom, ROOM_HEIGHT, ROOM_WIDTH } from '../src/render/party-room.js';
+import { paintRoom, paintTable, ROOM_HEIGHT, ROOM_WIDTH } from '../src/render/party-room.js';
 import { paintIcon, paintPortrait } from '../src/render/pixel.js';
 
 function record(paint) {
@@ -71,6 +71,19 @@ test('the room reflects each occupied seat including duplicate classes, fame and
   assert.deepEqual(render(2), render(2));
 });
 
+test('standalone tavern table fits every class and redraws cleanly at either facing', () => {
+  const designs = new Set();
+  for (const classId of Object.keys(CLASS_DEFS)) {
+    const party = Object.freeze(Array.from({ length: 5 }, (_, id) => Object.freeze({ classId, id })));
+    const paint = ctx => paintTable(ctx, party, 3);
+    const calls = record(paint);
+    assert.ok(calls.every(([x, y, w, h]) => x >= 0 && x + w <= ROOM_WIDTH && y >= 0 && y + h <= ROOM_HEIGHT));
+    assert.deepEqual(record(paint), calls);
+    designs.add(JSON.stringify(calls));
+  }
+  assert.equal(designs.size, Object.keys(CLASS_DEFS).length);
+});
+
 test('title art stays on the pixel grid and animates the camp separately', () => {
   assert.deepEqual(record(paintValley), record(paintValley));
   const first = record(ctx => paintCamp(ctx, 0));
@@ -79,26 +92,22 @@ test('title art stays on the pixel grid and animates the camp separately', () =>
   assert.deepEqual(first, record(ctx => paintCamp(ctx, 32)));
 });
 
-test('tavern animates the hearth and reflects the seated party without changing it', () => {
-  const party = Object.freeze(['leader', 'mender', 'vanguard', 'ranger', 'rogue'].map(classId => Object.freeze({ classId })));
-  const render = (members, frame) => record(ctx => {
-    const transforms = [];
-    let x = 0, y = 0, scale = 1;
-    paintTavernLife({
-      save() { transforms.push([x, y, scale]); },
-      restore() { [x, y, scale] = transforms.pop(); },
-      translate(dx, dy) { x += dx; y += dy; },
-      scale(s) { scale = s; },
+test('tavern firelight stays within the scene and animates independently of the table', () => {
+  const render = frame => record(ctx => {
+    let x = 0;
+    paintFirelight({
+      save() {},
+      restore() { x = 0; },
+      translate(dx) { x += dx; },
       fillRect(left, top, w, h) {
         ctx.fillStyle = this.fillStyle;
-        ctx.fillRect(x + left * scale, y + top * scale, w * scale, h * scale);
+        ctx.fillRect(x + left, top, w, h);
       },
-    }, members, frame);
-    assert.equal(transforms.length, 0);
+    }, frame);
+    assert.equal(x, 0);
   });
-  const scene = render(party, 0);
+  const scene = render(0);
   assert.ok(scene.every(([x, y, w, h]) => x >= 0 && x + w <= 480 && y >= 0 && y + h <= 270));
-  assert.ok(scene.length > render(party.slice(0, 2), 0).length);
-  assert.notDeepEqual(scene, render(party, 3));
-  assert.deepEqual(scene, render(party, 0));
+  assert.notDeepEqual(scene, render(3));
+  assert.deepEqual(scene, render(0));
 });

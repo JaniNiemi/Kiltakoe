@@ -96,7 +96,7 @@ function startSelectedQuest() {
 
 <template>
   <main class="game-shell" :class="['phase-' + state.phase, { tavern, 'dense-hub': activeTab === 'roster' || activeTab === 'merchant' }]">
-    <PartyRoom v-if="tavern" full class="tavern-scene" :party="state.party" :tier="fameTierFor(state.fame)" />
+    <PartyRoom v-if="tavern" full :party="state.party" :tier="fameTierFor(state.fame)" />
     <GuildHeader v-if="state.phase === 'guild' || state.phase === 'action'" :state="state"
       :tavern="tavern" :room-visible="roomVisible" @toggle-room="roomVisible = !roomVisible" />
 

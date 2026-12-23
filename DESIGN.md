@@ -390,3 +390,7 @@ Independent audit against c7162dd. Use seeds 104729 × 1–90, rotate all three 
 ### D-21 / D-30 — approved combat art direction
 
 Use original 16-bit dark fantasy artwork with layered foliage, Gothic masonry, amber fire and turquoise spirit light. Wider silhouettes, hard cel-shaded facets and grounded shadows should separate combatants from quieter floors. Static decoration belongs in the arena cache. Silhouettes do not change collision radii, movement or ability reach. Keep the burgundy and gold guild presentation.
+
+### D-21 / D-35 / D-39 - approved visual continuity
+
+Carry the combat art direction across the title, guide, questline cards, guild and outcomes. Use the same valley for the menu, tavern window and results to connect the journey with the party's return. Keep the burgundy and gold panels legible against amber hearth light and cool shadows. Portraits and seated guests share the combat sprites. Scale the table separately so wide inventory panels leave room for the party. Cache static scenic art separately from fire and idle animation.

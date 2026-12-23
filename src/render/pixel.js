@@ -326,129 +326,6 @@ for (const [classId, definition] of Object.entries(CLASS_DEFS)) {
 }
 
 // Hard light breaks on metal, cloth and bone keep silhouettes clear at 1x.
-const PARTY_SPRITES = {
-  leader: compile([
-    '.......k........',
-    '...k..kgk..k....',
-    '...kgkGwGkgk..k.',
-    '...kGgcgggCk.kwk',
-    '...khBBbhhbk.kMk',
-    '..khBskssSkhkkMk',
-    '..khSsksskShkkmk',
-    '..khhSSbbbhhkkmk',
-    '..kGgkhhhkgCkkmk',
-    '.kMmmGrrrgmXkgGg',
-    'kGgggkmMmXxk.kbk',
-    'kgCcckXmgXkmbkbk',
-    'kgCGckgGggCk.kbk',
-    'kCgcCkmXrrCk..k.',
-    '.krgkXxkCrCrk...',
-    'krrkkmbk.kmbkk..',
-    'kCk.kbbk.kbbbk..',
-    '.k..kkkk.kkkkk..',
-  ]),
-  vanguard: compile([
-    '....kkk.........',
-    '..kkcccCk.......',
-    '.kcCkkkMcCk.....',
-    '.kC..kMmmmXk....',
-    '.k..kMmcXcmXk...',
-    '....kMmcXcmXk...',
-    '....kXkkkkkkk...',
-    '..kkkmkakakXkk..',
-    '.kMacXmmXmmXmxk.',
-    'kacccckmXmXkXXk.',
-    'kckakCkXcXkmbk..',
-    'kcaGaCkbggbbk...',
-    'kckakCkmXmcCk...',
-    '.kccCkXcXmcCk...',
-    '..kCkXmXkXmmk...',
-    '...kkbbk.kbbk...',
-    '...kXmXk.kXmmk..',
-    '...kkkkk.kkkkk..',
-  ]),
-  mender: compile([
-    '.......k.....v..',
-    '......kMk...vVv.',
-    '.....kMacCk..v..',
-    '....kMackcCkgGgk',
-    '...kMackkkCk.b..',
-    '...kacksskSk.b..',
-    '...kMckaskSk.b..',
-    '..kMackSSkCk.b..',
-    '..kMmagggcCkkbk.',
-    '.kMmcCkgkcCkssk.',
-    '.kMckcaGacCkkbk.',
-    '.kcSkccgcCCk.b..',
-    '..kkMckgkCck.b..',
-    '..kMackgkCcCkb..',
-    '.kMaccGgcCCckb..',
-    '.kacckgcCkCCkb..',
-    '.kgggkgCkggCkb..',
-    '..kkkkkkkkkk.k..',
-  ]),
-  arcanist: compile([
-    '........kk......',
-    '......kkuUk...u.',
-    '.....kuCkkk..uUu',
-    '....kucCk....Uwu',
-    '...kuccCCk..kuUk',
-    '..kugggggCk..gb.',
-    '.kuUauncCCck.b..',
-    'kccccCCkkkkkkb..',
-    '..kCkkUkkUk..b..',
-    '..kuckkkkCk.kbk.',
-    '.kUuCkgGgCkkssk.',
-    '.kuCkkUgCcCkkbk.',
-    '.kCskccgkCCk.b..',
-    '..kkuggbbgCk.b..',
-    '..kUucgkCCck.b..',
-    '.kuuckgkCnCckb..',
-    'kCcCkgggkCCckb..',
-    '.kkk.kkkkkkk.k..',
-  ]),
-  ranger: compile([
-    '...a......k.....',
-    '..ck....kkCk..g.',
-    '..ka..kkacCk..bk',
-    '.b.k.kaccCCkk.Bk',
-    '.ab.kacCkkkkk..B',
-    '..b.kcCkssSk..kB',
-    '..b.kCkskssk.k.b',
-    '...kkCkSSShk.k.b',
-    '..kcCkgcccCkk..b',
-    '.kcmbbgCCkkXk..g',
-    '.kCskmbbkCbkssgB',
-    '..kkkCCgbbk.k..B',
-    '..kckbgbbbk..k.B',
-    '..kCkcCkCCk...kb',
-    '.kCkXmk.kXmk..bk',
-    '.kkkbbk.kbbk..g.',
-    '...kbbk.kbbbk...',
-    '...kkkk.kkkkk...',
-  ]),
-  rogue: compile([
-    '......kkk.......',
-    '....kkcCCkk.....',
-    '...kcCXXxCCk....',
-    '..kcCXxkkxCCk...',
-    '..kCXkkSSkkxk...',
-    '..kXksakksSk....',
-    '..kXkckkkcck....',
-    '..kCkccCrCCk....',
-    'kkccCkCCCCkXk...',
-    'kCCkkXgbbxkXk...',
-    '.kkkmkkXgbkbk...',
-    '..ksskbggbkssk..',
-    '..kkkXcXkCkkk...',
-    '...kXxk.kXxk....',
-    '..kXmk..kXmk....',
-    '..kbbk..kbbk....',
-    '.kbbbk..kbbbk...',
-    '.kkkkk..kkkkk...',
-  ]),
-};
-
 // Three successive highlights on the existing attack timer.
 const SWORD_ARC = [
   compile(['GGG.......', '..wwG.....', '....wwG...', '......MG..', '........m.']),
@@ -533,7 +410,7 @@ const ROGUE_THROW_GEAR = compile([
   '................',
 ]);
 
-// Larger combat silhouettes retain the small portraits for guild and HUD use.
+// Combat, portraits and the tavern share one set of character designs.
 const COMBAT_HEROES = {
   leader: compile([
     '..........k...........',
@@ -2128,27 +2005,35 @@ export function createPixelRenderer(canvas, options = {}) {
 }
 
 // Reuse the combat silhouettes and class palettes in the guild.
+// Frame the head and shoulders at native resolution, including the class focus.
 export function paintPortrait(ctx, classId) {
+  const sprite = COMBAT_HEROES[classId] || COMBAT_HEROES.leader;
   const palette = CLASS_PALETTES[classId] || CLASS_PALETTES.leader;
-  blit(ctx, PARTY_SPRITES[classId] || PARTY_SPRITES.leader, palette, 1, 1);
-  if (classId === 'vanguard') blit(ctx, VANGUARD_SPEAR_IDLE, palette, 4, 3);
-  if (classId === 'rogue') blit(ctx, ROGUE_BLADES, palette, 1, 1);
+  const offset = Math.floor((20 - sprite.width) / 2);
+  for (const { x, y, key } of sprite.pixels) {
+    const left = offset + x;
+    if (left < 0 || left >= 20 || y >= 20 - Math.floor(Math.abs(left - 10) / 3)) continue;
+    ctx.fillStyle = palette[key];
+    ctx.fillRect(left, y, 1, 1);
+  }
 }
 
-// Seated upper bodies share the battle palette. Leave weapons outside the frame.
+// Leave bows, blades and staves at the door.
 export function paintSeatedHero(ctx, classId, x, y, flip) {
-  const sprite = PARTY_SPRITES[classId] || PARTY_SPRITES.leader;
+  const sprite = COMBAT_HEROES[classId] || COMBAT_HEROES.leader;
   const palette = CLASS_PALETTES[classId] || CLASS_PALETTES.leader;
   for (const pixel of sprite.pixels) {
-    if (pixel.y >= 13 || pixel.x >= 13) continue;
-    if (classId === 'ranger' && pixel.x < 4 && pixel.y < 8) continue;
+    if (pixel.y >= 16 || pixel.x >= 17) continue;
+    if (classId === 'ranger' && pixel.x < 4 && pixel.y < 11) continue;
+    if ((classId === 'arcanist' || classId === 'mender') && pixel.x > 14 && pixel.y < 9) continue;
     ctx.fillStyle = palette[pixel.key];
-    ctx.fillRect(x + (flip ? 7 - pixel.x : pixel.x - 7), y + pixel.y, 1, 1);
+    ctx.fillRect(x + (flip ? 9 - pixel.x : pixel.x - 9), y + pixel.y - 3, 1, 1);
   }
 }
 
 export function paintIcon(ctx, rows, color) {
   blit(ctx, compile(rows), {
-    ...BASE_PALETTE, k: '#090916', c: color, t: shadeColor(color, 0.52), s: '#56607b',
+    ...BASE_PALETTE, k: '#090916', c: color, t: shadeColor(color, 0.46),
+    s: '#494266', M: '#a3c5e0', m: '#687ba3', g: '#d48739', G: '#ffde78', w: '#fffbdc',
   }, 0, 0);
 }

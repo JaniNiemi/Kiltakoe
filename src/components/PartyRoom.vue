@@ -1,8 +1,8 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount, ref, watchEffect } from 'vue';
 import { WORLD } from '../game/config.js';
-import { paintTavern, paintTavernLife } from '../render/tavern.js';
-import { paintRoom, ROOM_HEIGHT, ROOM_WIDTH } from '../render/party-room.js';
+import { paintTavern, paintFirelight } from '../render/tavern.js';
+import { paintRoom, paintTable, ROOM_HEIGHT, ROOM_WIDTH } from '../render/party-room.js';
 
 const props = defineProps({
   full: Boolean,
@@ -10,6 +10,7 @@ const props = defineProps({
   tier: { type: Number, required: true },
 });
 const canvas = ref(null);
+const table = ref(null);
 const frame = ref(3);
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 let timer;
@@ -46,7 +47,10 @@ watchEffect(() => {
   ctx.imageSmoothingEnabled = false;
   if (props.full) {
     ctx.drawImage(background.value, 0, 0);
-    paintTavernLife(ctx, props.party, frame.value);
+    paintFirelight(ctx, frame.value);
+    const guests = table.value.getContext('2d');
+    guests.clearRect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
+    paintTable(guests, props.party, frame.value);
   } else {
     paintRoom(ctx, props.party, props.tier, frame.value);
   }
@@ -54,5 +58,6 @@ watchEffect(() => {
 </script>
 
 <template>
-  <canvas ref="canvas" :width="full ? WORLD.WIDTH : ROOM_WIDTH" :height="full ? WORLD.HEIGHT : ROOM_HEIGHT" aria-hidden="true" />
+  <canvas v-if="full" ref="table" class="tavern-table" :width="ROOM_WIDTH" :height="ROOM_HEIGHT" aria-hidden="true" />
+  <canvas ref="canvas" :class="{ 'tavern-scene': full }" :width="full ? WORLD.WIDTH : ROOM_WIDTH" :height="full ? WORLD.HEIGHT : ROOM_HEIGHT" aria-hidden="true" />
 </template>
